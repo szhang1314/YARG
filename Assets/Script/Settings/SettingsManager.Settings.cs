@@ -67,6 +67,9 @@ namespace YARG.Settings
             public bool ShowEngineInconsistencyDialog = true;
             public bool ShowExperimentalWarningDialog = true;
 
+            /// <summary>Folder the last chart download went to (offered first next time).</summary>
+            public string LastChartDownloadFolder = null;
+
             public SortAttribute LibrarySort = SortAttribute.Name;
             public SortAttribute PreviousLibrarySort = SortAttribute.Name;
 

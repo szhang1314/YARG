@@ -10,6 +10,7 @@ using YARG.Core.Song;
 using YARG.Helpers;
 using YARG.Helpers.Extensions;
 using YARG.Localization;
+using YARG.Menu.Downloads;
 using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
 using YARG.Player;
@@ -126,6 +127,18 @@ namespace YARG.Menu.MusicLibrary
             {
                 _musicLibrary.RefreshSongs();
                 gameObject.SetActive(false);
+            });
+
+            CreateItem("DownloadSongs", () =>
+            {
+                // Close the popup first; the downloads menu covers the library until it is left
+                var library = _musicLibrary;
+                gameObject.SetActive(false);
+                ChartDownloadMenu.Open(() =>
+                {
+                    library.RefreshSongs();
+                    return UniTask.CompletedTask;
+                });
             });
 
             if (_musicLibrary.MenuState != MenuState.PlaylistSelect)
