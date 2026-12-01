@@ -93,47 +93,117 @@ These QoL changes avoid touching `.unity`/`.prefab` files where possible.
 
 ## Changelog
 
-### qol/people (based on qol/all)
+### qol/profiles (based on qol/all)
 
-**People vs instrument connections.** What stock YARG calls a *profile* (controller binding, instrument, settings) is
-an **instrument connection** in this fork. A **person** is someone whose taste the recommendations follow, and can
-play through several connections (e.g. a guitar one and a drums one). Recommendations and the song-select switch now
-work on people (see qol/recommendations below for the algorithm).
+**Profiles are people; instrument connections are controllers.** What stock YARG calls a *profile* (binding,
+instrument, settings) is an **Instrument Connection** in this fork (relabelled strings below). A **Profile** is a
+person. A profile's **recommendations come only from its own picks** (and its onboarding answers), never from what
+it played or on which instrument: in a group rotating instruments, the recommendations follow whoever *picked* the
+song, not whoever happened to play guitar on it. Replaces the qol/people design (a person owning connections),
+which is removed.
 
-- **People file:** `<persistent data>/people.json`, a JSON array:
-  `[{ "id": "<Guid>", "name": "Sam", "connections": ["<YargProfile Guid>", ...] }]`. Each connection belongs to at
-  most one person (on load, a connection listed twice stays with the first person). Saved atomically (`people.json.tmp`
-  then replace). A missing file = no people; an unreadable one is copied to `people.json.corrupt` and the game starts
-  with no people. Not in the profiles file because `YargProfile` lives in the YARG.Core submodule.
-- **Managing people** (Instrument Connections menu, sidebar, new **Person** row at the top, a runtime copy of the
-  theme row like the Note Skin row): `None`, every person, `New person…` (YARG's rename dialog asks for the name;
-  the new person gets this connection), and for a linked connection `Rename <name>…` (rename dialog) and
-  `Delete <name>…` (Cancel/Delete message dialog; the connections become unlinked, scores are untouched). Names are
-  unique (case-insensitive; a toast says when one is taken). Like every sidebar setting it shows for signed-in
-  connections only.
-- **Unlinked connections** stand in as their own pseudo-person, named after the connection, so nothing disappears
-  when no people are set up. Switch candidates: every person, then the unlinked human connections that are signed in
-  (when none is, every unlinked human connection; bots never).
-- **Song select:** the library is shown for the person who owns the first signed-in human player's connection (or
-  that connection's pseudo-person); with nobody signed in, for the last person chosen with the switch
-  (`<persistent data>/peopleLastViewed.json`, `{"lastPerson": "person:<id>"}`), else the first. **Select**
-  ("Switch Person" in the help bar) cycles people; a choice holds until the signed-in players change.
-- **Relabelled UI strings** (`en-US.json` only, code identifiers unchanged): `Menu.Main.Options.Profiles`,
-  `Menu.ProfileList.Name` ("Instrument Connections"), `Menu.ProfileList.ActiveProfiles` ("Active Connections"),
-  `Menu.ProfileList.AddProfile` ("Add Connection"), `Menu.ProfileInfo.Name` ("Edit Instrument Connection"),
-  plus texts that send you to the renamed menu: `Menu.Toast.ProfileCreated`,
-  `Menu.DifficultySelect.WarningPlayerNoInputDevice`, `Menu.DifficultySelect.WarningVocalistNoMicrophone`,
-  `Menu.MusicLibrary.NoPlayersConnected`, `Menu.PitchPractice.NoMicrophone`,
-  and `Menu.MusicLibrary.SwitchProfile` / `SwitchProfileOnlyOne`. Left alone: the "Reconnect Profiles" / "Create
-  Profiles Automatically" settings, "Players"/"Bots" list groups, colour profiles, and the hard-coded "No Profiles
-  Connected" status text in `PersistentScene.unity` (scene YAML, not edited).
-- Note skins stay per connection (docs reworded).
+- **Storage:** `<persistent data>/profiles.db` (sqlite-net, separate from `scores.db`, whose schema is untouched).
+  Tables: `Profiles` (Id, Name, CreatedAt), `Seeds` (onboarding answers: ProfileId, Kind 0 genre / 1 artist /
+  2 song, Display, Key, SongChecksum, Position), `Picks` (ProfileId, Date, SongChecksum, SongKey, SongName,
+  SongArtist, Genre), `Performances` (ProfileId, Date, ConnectionId, SongChecksum, SongKey, SongName, SongArtist,
+  Genre, Instrument, Difficulty, Percent 0–1, NotesHit, NotesMissed, Score, Stars, IsFc, SongSpeed),
+  `PracticeAttempts` (ProfileId, Date, SongChecksum, SongKey, SongName, SongArtist, SectionLabel, SectionNames
+  `|`-separated, StartTime, EndTime, Speed, Instrument, Difficulty, NotesHit, NotesMissed, Completed),
+  `ConnectionProfiles` (ConnectionId → ProfileId: who last played through a connection) and `Meta`.
+  Deleting a profile deletes all of its rows.
+- **Migration:** a qol/people `people.json` becomes profiles once (same id and name, no answers); each linked
+  connection becomes its "who's playing" default. `people.json` / `peopleLastViewed.json` are renamed to
+  `*.migrated`.
+- **Profiles menu** (main menu → **Profiles**, a runtime clone of a main-menu button placed after History):
+  the list (`+ Create Profile`, then each profile with its pick/play counts; **Yellow** renames, **Blue** deletes
+  after a Cancel/Delete confirmation) and a profile's page: Instrument and Genre filter rows (**Left/Right**, they
+  combine), **Practice Improvement →**, Rename, Delete, then the recent picks and recent plays. The right side is
+  the **performance graph**: accuracy (notes hit %) per play over time, with a rolling average of the last 5 plays,
+  and a stats line (plays, average, last-5 average, FCs). The graph is a small `MaskableGraphic`
+  (`LineChartGraphic`), no packages.
+- **Create profile** (from the list, or from Quickplay's Profile overlay): a name (YARG's rename dialog, unique
+  ignoring case, at most 32 characters) and a menu of three tabs, **Genres / Artists / Songs**, with the hint that
+  *only one is needed*. The chosen tab lists its answers (choose one to remove it) and `+ Add …`, which opens a
+  picker of the library's genres (most songs first), artists or songs (A–Z; **Yellow** searches; already-chosen
+  answers are not listed). Each tab takes 1–10 answers, no repeats (matched on the normalised song key text, so
+  "Beyoncé" = "beyonce"). The same limits are checked again by `ProfileStore.Create` before anything is written.
+  Finishing always lands on the **main menu**.
+- **Seed weighting** (`TasteWeights`, `SongRecommender`): every answer becomes a fading pseudo-pick. A tab shares a
+  budget of 1.5 between its answers (one answer weighs 1.5, like one-and-a-half newest picks; ten weigh 0.15 each),
+  times `fade = max(0, 1 − picks / 10)`: the answers are gone after 10 real picks. A song answer is a seed like a
+  pick (its similar songs) plus the song itself at 0.8 w; an artist answer adds the artist's songs at 0.8 w and the
+  neighbours of up to 5 of them at 0.5 w × similarity; a genre answer adds the library songs whose song.ini genre or
+  similarity genre tags match, at 0.6 w. Reasons: "You chose …", "You like …".
+- **Recommendations** (`SongRecommender.Recommend(profileId, …)`): pick seeds are the profile's last 5 distinct
+  picks (weights 1, .75, .56, .42, .32), `base = Σ weight × similarity` with the same offline fallback as before
+  (same artist 0.55, same genre 0.35), plus the answer terms. `score = base × freshness × genre bonus`: never picked
+  ×1.15, last picked > 30 days ago ×1.05, > 7 days ×0.95, else ×0.85; ×1.10 for a never-picked song sharing a
+  genre with a seed. The last 15 picks are dropped, at most 2 per artist. No instrument, difficulty or tier factor
+  any more (plays are not taste).
+- **Attribution:** *the picking profile gets credit for the pick; everyone who played gets performance credit.*
+  - **Pick:** only a song started from **Quickplay** (song, setlist or show) counts, for Quickplay's current profile.
+    The library arms the pick (`ProfilePicks.Arm`), Difficulty Select commits it when gameplay loads (one pick per
+    song started) and returning to the library disarms it. Practice, Play With Replay and anything reached from
+    History are never picks. Picks are the only taste history.
+  - **Who's playing:** Difficulty Select has a **Who's Playing** row per human player (when profiles exist): No
+    Profile or a profile. It defaults to the last profile used on that connection (`ConnectionProfiles`).
+  - **Performance:** `GameManager.EndSong` writes one `Performances` row per player with a profile, after the stock
+    score write. Bots, sitting out, replays, watching a replay and practice are skipped.
+  - **Practice attempts:** `PracticeManager` logs one attempt per player with a profile when a loop completes or is
+    restarted (`ResetPractice`), when a new section/range is chosen (`SetPracticeSection`), and when practice is
+    quit (`ForceQuitSong`). A cut-short attempt needs at least one hit note; nothing is logged without notes.
+- **Practice Improvement** (main menu → **Practice Improvement**, after Pitch Practice; More Options →
+  **Practice Improvement…** in the Practice library; or a profile's page): choose a profile, then a practiced song
+  (most recent first), then the sections: a **Speed** filter row (All or each speed practiced), then one row per
+  practiced section in song order, "Solo 2: 41% → 78% over 12 tries" (the means of the first 3 and the last 3
+  tries). The selected section is graphed (each try plus a rolling average of 5), next to the **weakest sections**
+  (lowest mean of their last 3 tries).
+- **Quickplay's Profile overlay** (**Select** in the music library, "Profile" in the help bar): the More Options
+  popup opened in a profile mode, same look, navigation and Back. Entries:
+  - **Change Current: <name/None>** → None and every profile; choosing one makes it current and returns to the
+    overlay. The current profile is the picking profile.
+  - **Create Profile…** → the create flow above (the new profile becomes current), ending on the main menu.
+  - With a current profile, the views (the current one marked »): **All Songs** (stock list), **Recommended**
+    (up to 30 songs, best first, each with its reason), **Played** (songs the profile picked or has a performance
+    for, newest pick/play first), **Not Played** (the rest, in the current Sort). Choosing a view applies it and
+    closes the overlay.
+  - Views compose with search, Sort and **Filters**: the view narrows the song set first and the filters apply on
+    top; Recommended recommends *within* the filtered set (stock "Recommended Songs" hides itself under filters,
+    this one does not). Played and Recommended keep their own order (the sort-info banner says so); Not Played
+    follows the Sort.
+  - The header reads `QUICKPLAY · SAM · RECOMMENDED` (`QUICKPLAY · SAM` for All Songs). With None the library is
+    exactly stock. Current profile and view are remembered in `settings.json` (`LibraryProfileId`,
+    `LibraryProfileView`). While a profile is current, stock's connection-based Recommended Songs section is hidden.
+- **Relabelled UI strings** (kept from qol/people, `en-US.json` only, code identifiers unchanged):
+  `Menu.Main.Options.Profiles`, `Menu.ProfileList.Name` ("Instrument Connections"), `Menu.ProfileList.ActiveProfiles`
+  ("Active Connections"), `Menu.ProfileList.AddProfile` ("Add Connection"), `Menu.ProfileInfo.Name` ("Edit
+  Instrument Connection"), `Menu.Toast.ProfileCreated`, `Menu.DifficultySelect.WarningPlayerNoInputDevice`,
+  `Menu.DifficultySelect.WarningVocalistNoMicrophone`, `Menu.MusicLibrary.NoPlayersConnected`,
+  `Menu.PitchPractice.NoMicrophone`.
+- **Removed from qol/people:** `Player/PeopleStore.cs`, `Menu/ProfileList/ProfileSidebar.People.cs` and the
+  sidebar's Person row hooks, `LibraryPerson`/`LibraryPersonSelection`, the Select person switch, the
+  `QueryPlayer(s)RecentPlays` / `GetRecentPlays` / `PlayerPlayRecord` score queries (`Scores/` is stock again), the
+  library edits of qol/recommendations (`MusicLibraryMenu*.cs`, `RecommendedSongs.cs` are back to stock plus small
+  hooks), and their strings.
+- **Tests:** there is no EditMode test assembly; the rules are plain C# (`Profiles/ProfileRules.cs`: form limits,
+  validation, `TasteWeights`, `AttributionRules`) and were checked with an external .NET 8 console harness that links
+  `ProfileRules.cs` and `SongKey.cs` (42 checks).
 
-Files: `Player/PeopleStore.cs` (new: `Person`, `PeopleStore`), `Menu/ProfileList/ProfileSidebar.People.cs` (new),
-`ProfileSidebar.cs` (3 hooks), `Menu/MusicLibrary/LibraryPerson.cs` (was `LibraryProfile.cs`: `LibraryPerson`,
-`LibraryPersonSelection`), `RecommendedSongs.cs`, `MusicLibraryMenu.cs`, `MusicLibraryMenu.SortFilter.cs`,
-`Song/Recommendations/SongRecommender.cs`, `Scores/ScoreDatabase.cs` (`QueryPlayersRecentPlays`,
-`PlayerPlayRecord.PlayerId`), `Scores/ScoreContainer.cs`, `en-US.json`.
+Files: `Assets/Script/Profiles/` (new: `ProfileRules.cs`, `ProfileRecords.cs`, `ProfileStore.cs`,
+`ProfilePicks.cs`), `Assets/Script/Menu/Profiles/` (new: `ProfileMenuBase.cs`, `ProfilesMenu.cs`,
+`ImprovementMenu.cs`, `LineChart.cs`), `Menu/MusicLibrary/LibraryProfileView.cs` (was `LibraryPerson.cs`),
+`MusicLibraryMenu.ProfileView.cs` (new), `MusicLibraryMenu.cs`, `MusicLibraryMenu.SortFilter.cs`,
+`MusicLibraryMenu.Playlist.cs`, `ViewTypes/SongViewType.cs`, `PopupMenu.cs`, `DifficultySelectMenu.cs`,
+`Gameplay/GameManager.Profiles.cs` (new), `GameManager.cs`, `Gameplay/PracticeManager.Profiles.cs` (new),
+`PracticeManager.cs`, `Menu/Main/MainMenu.cs`, `Menu/MenuManager.cs` (`Profiles`/`Improvement` menus,
+`PopToMainMenu`), `Persistent/GlobalVariables.cs`, `Settings/SettingsManager.Settings.cs`,
+`Song/Recommendations/SongRecommender.cs`, `en-US.json`.
+
+### qol/people (based on qol/all) — superseded by qol/profiles
+
+People owned instrument connections and the recommendations followed the person behind the first signed-in
+connection. Replaced by qol/profiles above (profiles are independent of connections; recommendations follow picks).
+Its `people.json` is migrated into `profiles.db` on first start. Only its UI relabels (Instrument Connections) remain.
 
 ### qol/note-skins (based on qol/all)
 
@@ -328,15 +398,11 @@ Files:
 
 ### qol/recommendations (based on qol/all)
 
-**Per-person song recommendations at the top of the music library, and a person switch in song select.**
-(Since qol/people these follow a *person*, who can play through several instrument connections — stock YARG's
-profiles; an unlinked connection counts as its own pseudo-person. See qol/people above.) Stock
-YARG's "Recommended Songs" section (a most-played song or two plus random picks, `RecommendedSongs.cs`) is extended,
-not duplicated: when the viewed person has play history, the same section becomes **RECOMMENDED FOR <PERSON>**
-with 15 songs, each showing a short reason after the artist ("Similar to Billie Jean — shared: pop, funk"). A person
-with no plays (or no plays of songs still in the library) gets the stock list. The section follows the stock rules:
-Filters > Show Recommendations toggles it, and it appears for the sorts before Instrument and not while searching.
-Clicking its header shuffles the list a little (scores ×0.8–1.2).
+**Song recommendations from a similarity dataset.** Since qol/profiles the recommendations belong to a *profile*
+(a person) and come from its Quickplay picks and onboarding answers only; they are shown by Quickplay's Profile
+overlay (Recommended view), not in the stock "Recommended Songs" section, which is stock again. See qol/profiles for
+the current algorithm, attribution and UI; this entry keeps the similarity data and song matching, which are
+unchanged.
 
 - **Similarity data** (optional): `similarity.json` from `scripts/music_similarity.py` in the rhythm_game_generator
   repo (MusicBrainz/ListenBrainz/Discogs genres and artist similarity, top 20 similar library songs per song).
@@ -353,29 +419,8 @@ Clicking its header shuffles the list a little (scores ×0.8–1.2).
   tricky strings (0 differences), and 20 random song.ini songs from the library were all found in the data.
   If a key is unknown, the chart's path relative to a song folder (or the data's `library_root`) is tried
   (CON files: the title picks between the songs in one file).
-- **Algorithm** (`SongRecommender.cs`):
-  - Seeds: the viewed person's last 5 distinct songs from the score database (`ScoreContainer.GetRecentPlays`,
-    `ScoreDatabase.QueryPlayersRecentPlays`: `PlayerScores` rows whose `PlayerId` is any of the person's connections,
-    joined with `GameRecords` (date, song checksum), merged and sorted newest first; replays excluded),
-    weights 1, .75, .56, .42, .32 newest first.
-  - The person's instrument and difficulty: those of their signed-in connection; else of the connection they played
-    through last; else the seeds' most common instrument and its latest difficulty.
-  - `base = Σ seed_weight × similarity` over the seeds' similar-song lists. Seeds the data doesn't know (or too few
-    candidates) add the offline fallback: same artist 0.55, same song.ini genre 0.35 (× seed weight; × 0.5 as a top-up).
-  - `score = base × instrument × difficulty × freshness × genre bonus`:
-    no part for the person's instrument ×0.2, part without the person's difficulty ×0.75;
-    tier distance from the seeds' mean tier `max(0.55, 1 − 0.12 × |Δtier|)`;
-    never played ×1.15, last played > 30 days ago ×1.05, > 7 days ×0.95, else ×0.85;
-    never played and shares a genre with a seed ×1.10.
-  - Songs from the person's last 15 plays are dropped; at most 2 per artist; one chart per song (not a duplicate,
-    with the person's instrument when possible). The reason is the strongest single seed contribution.
-  - Recomputed when you come back from a song, switch person, players change, people/links change, or the data
-    finishes loading.
-- **Person switch: Select** (keyboard Backspace, controller Select/Back) in the music library, shown in the help bar
-  as "Switch Person". It cycles through the people (then unlinked signed-in human connections as pseudo-people);
-  the library header shows `QUICKPLAY · <person>`. Default and memory: see qol/people. It only changes which person
-  the library is shown for: players, their bindings, instruments and the score/star columns are untouched. With one
-  candidate it shows a toast.
+- **Algorithm:** see qol/profiles. (Originally seeded from the score database's recent plays with instrument,
+  difficulty and tier factors and a Select "person switch"; all of that was removed by qol/profiles.)
 
 Files: `Assets/Script/Song/Recommendations/` (new: `SongKey.cs`, `SimilarityData.cs` (+`SimilarityStore`),
 `LibrarySongKeys.cs`, `SongRecommender.cs`), `Menu/MusicLibrary/LibraryProfile.cs` (new; `LibraryPerson.cs` since
