@@ -17,6 +17,8 @@ namespace YARG.Menu
             ProfileList,
             ProfileInfo,
             History,
+            // Built in code, registered with RegisterMenu (no prefab)
+            Downloads,
         }
 
         /// <summary>
@@ -44,6 +46,15 @@ namespace YARG.Menu
             // Convert to dictionary with "Menu" as key
             var children = GetComponentsInChildren<MenuObject>(true);
             _menus = children.ToDictionary(i => i.Menu, i => i);
+        }
+
+        /// <summary>
+        /// Adds a menu that was built in code (a child of this object, created inactive) so it can be pushed
+        /// and popped like the prefab menus.
+        /// </summary>
+        public void RegisterMenu(MenuObject menuObject)
+        {
+            _menus[menuObject.Menu] = menuObject;
         }
 
         private void Start()

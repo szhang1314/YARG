@@ -25,5 +25,11 @@ namespace YARG.Downloads
         /// <exception cref="OperationCanceledException">When <paramref name="cancellationToken"/> fires.</exception>
         UniTask DownloadAsync(RemoteChart chart, string filePath, IProgress<float> progress,
             CancellationToken cancellationToken);
+
+        /// <summary>
+        /// The chart's album art as encoded image bytes (PNG/JPEG), or null if it has none or it can't be
+        /// fetched. Throws only <see cref="OperationCanceledException"/>.
+        /// </summary>
+        UniTask<byte[]> GetAlbumArtAsync(RemoteChart chart, CancellationToken cancellationToken);
     }
 }

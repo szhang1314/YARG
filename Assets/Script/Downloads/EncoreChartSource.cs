@@ -19,6 +19,7 @@ namespace YARG.Downloads
 
         private const int MAX_RETRIES            = 2;
         private const int SEARCH_TIMEOUT_SECONDS = 20;
+        private const int MAX_ART_BYTES          = 4 * 1024 * 1024;
 
         private static readonly byte[] SngMagic = Encoding.ASCII.GetBytes("SNGPKG");
 
@@ -27,8 +28,8 @@ namespace YARG.Downloads
         public async UniTask<ChartSearchPage> SearchAsync(ChartSearchQuery query, CancellationToken cancellationToken)
         {
             string body = EncoreProtocol.BuildSearchBody(query);
-            string json = await WithRetries(() => PostJson(EncoreProtocol.SEARCH_URL, body, cancellationToken),
-                cancellationToken);
+            string url = EncoreProtocol.GetSearchUrl(query);
+            string json = await WithRetries(() => PostJson(url, body, cancellationToken), cancellationToken);
 
             return await UniTask.RunOnThreadPool(() => EncoreProtocol.ParseSearchResponse(json, query.Page),
                 cancellationToken: cancellationToken);
@@ -43,6 +44,29 @@ namespace YARG.Downloads
                 await DownloadOnce(url, filePath, progress, cancellationToken);
                 return true;
             }, cancellationToken);
+        }
+
+        public async UniTask<byte[]> GetAlbumArtAsync(RemoteChart chart, CancellationToken cancellationToken)
+        {
+            string url = EncoreProtocol.GetAlbumArtUrl(chart);
+            if (url == null)
+            {
+                return null;
+            }
+
+            // A single attempt: art is decoration, so a failure just shows the placeholder
+            using var request = UnityWebRequest.Get(url);
+            request.SetRequestHeader("User-Agent", USER_AGENT);
+            request.timeout = SEARCH_TIMEOUT_SECONDS;
+
+            await Send(request, null, cancellationToken);
+            if (request.result != UnityWebRequest.Result.Success || request.responseCode != 200)
+            {
+                return null;
+            }
+
+            var data = request.downloadHandler.data;
+            return data is { Length: > 0 and <= MAX_ART_BYTES } ? data : null;
         }
 
         private static async UniTask<string> PostJson(string url, string body, CancellationToken cancellationToken)

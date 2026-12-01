@@ -13,7 +13,7 @@ namespace YARG.Helpers
     {
         private static FileBrowser _fileBrowser;
 
-        public static void OpenChooseFolder(string startingDir, Action<string> callback, Action onCancel = null)
+        public static void OpenChooseFolder(string startingDir, Action<string> callback)
         {
             if (_fileBrowser == null)
             {
@@ -39,8 +39,7 @@ namespace YARG.Helpers
                 {
                     YargLogger.LogException(ex, $"Error when handling folder {path}!");
                 }
-            }, onCancel == null ? null : new FileBrowser.OnCancel(onCancel),
-                FileBrowser.PickMode.Folders, false, startingDir, null, "Choose Folder");
+            }, null, FileBrowser.PickMode.Folders, false, startingDir, null, "Choose Folder");
         }
 
         public static void OpenChooseFile(string startingDir, string extension, Action<string> callback)

@@ -131,7 +131,7 @@ namespace YARG.Menu.MusicLibrary
 
             CreateItem("DownloadSongs", () =>
             {
-                // Close the popup first so the downloader's dialogs sit directly on the library
+                // Close the popup first; the downloads menu covers the library until it is left
                 var library = _musicLibrary;
                 gameObject.SetActive(false);
                 ChartDownloadMenu.Open(() =>
