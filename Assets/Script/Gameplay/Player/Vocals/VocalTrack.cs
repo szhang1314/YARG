@@ -198,8 +198,54 @@ namespace YARG.Gameplay.Player
         [HideInInspector]
         public bool AllowStarPower;
 
-        public float CurrentNoteWidth =>
-            ((_currentTrackTop - TRACK_BOTTOM) / (_viewRange.Max - _viewRange.Min)) * NOTE_WIDTH_MULTIPLIER;
+        /// <summary>
+        /// The height of one semitone on the track, in world units, for the current view range.
+        /// </summary>
+        public float SemitoneHeight => (_currentTrackTop - TRACK_BOTTOM) / (_viewRange.Max - _viewRange.Min);
+
+        public float CurrentNoteWidth => SemitoneHeight * NOTE_WIDTH_MULTIPLIER;
+
+        /// <summary>
+        /// Gets the pitch window (in semitones either side of the note) to draw for a harmony part.
+        /// The window comes from the live engine parameters of the player(s) singing that part, so
+        /// custom engine presets are respected. If several players sing the part, or nobody does,
+        /// the narrowest window among the candidates is used, so the drawn band scores for all of them.
+        /// </summary>
+        /// <returns>
+        /// False if there is nothing meaningful to draw: no initialized players, or a window of
+        /// 6+ semitones, which lets every pitch score because the engine's distance ignores octaves.
+        /// </returns>
+        public bool TryGetPitchWindow(int harmonyIndex, out float window, out float windowPerfect)
+        {
+            const float MAX_PITCH_DISTANCE = 6f;
+
+            window = float.MaxValue;
+            windowPerfect = 0f;
+
+            bool partHasPlayer = false;
+            foreach (var player in _vocalPlayers)
+            {
+                partHasPlayer |= player.Player?.Profile.HarmonyIndex == harmonyIndex;
+            }
+
+            foreach (var player in _vocalPlayers)
+            {
+                var parameters = player.EngineParams;
+                if (parameters == null ||
+                    (partHasPlayer && player.Player?.Profile.HarmonyIndex != harmonyIndex))
+                {
+                    continue;
+                }
+
+                if (parameters.PitchWindow < window)
+                {
+                    window = parameters.PitchWindow;
+                    windowPerfect = parameters.PitchWindowPerfect;
+                }
+            }
+
+            return window < MAX_PITCH_DISTANCE;
+        }
 
         private void Start()
         {

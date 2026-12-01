@@ -153,6 +153,7 @@ namespace YARG.Settings
                 new HeaderMetadata("Gameplay"),
                 nameof(Settings.StaticVocalsMode),
                 new FieldMetadata(nameof(Settings.UseThreeLaneLyricsInHarmony), isAdvanced: true),
+                nameof(Settings.ShowVocalPitchWindow),
                 nameof(Settings.EnableTrackEffects),
                 nameof(Settings.EnableHighwayAnimation),
                 new FieldMetadata(nameof(Settings.KickBounceMultiplier), isAdvanced: true),

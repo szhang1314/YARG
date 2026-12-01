@@ -1677,6 +1677,10 @@
                 "Name": "Use Three Lyric Lanes In Harmony",
                 "Description": "If enabled, the game will display three lyric lanes in harmony mode (one for each harmony). When disabled, the game will combine the lyrics of harmonies 2 and 3 into one lane at the top."
             },
+            "ShowVocalPitchWindow": {
+                "Name": "Show Pitch Window on Vocal Notes",
+                "Description": "If enabled, vocal notes are drawn as the pitch window for your difficulty: the faint outer band is the range that still scores, and the solid stripe is the range that scores full credit."
+            },
             "EnableTrackEffects": {
                 "Name": "Enable Track Effects",
                 "Description": "If enabled, the game will display track effects for unison, solo, and drum SP activation phrases."
