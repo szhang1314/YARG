@@ -1200,6 +1200,7 @@
             "SongUpgrades": "Song Upgrades",
             "Cache": "Cache",
             "Venues": "Venues/Backgrounds",
+            "Skins": "Skins",
             "Calibration": "Calibration",
             "Input": "Input",
             "PresetSettings": "Preset Settings",
@@ -1232,6 +1233,7 @@
             "ExportSongsCsv": "CSV",
             "OpenCalibrator": "Open Calibrator",
             "OpenVenueFolder": "Open Backgrounds/Venue Folder",
+            "OpenMenuSkinsFolder": "Open Menu Skins Folder",
             "AddFolder": "Add Folder",
             "RefreshCache": "Scan Songs",
             "OpenExecutablePath": "Open Executable Path",
@@ -1972,6 +1974,29 @@
             "EnableNormalization": {
                 "Name": "Normalize Audio",
                 "Description": "If enabled, normalizes audio so that all songs are approximately the same volume.  Increases memory and performance requirements."
+            },
+            "GlobalBackgroundMode": {
+                "Name": "Global Background Mode",
+                "Description": "How a background is picked from your venue folder for songs without their own. Shuffle: a random one each song, never one of the last few. Fixed: always the file chosen below. Sequential: the next file by name each song.",
+                "Dropdown": {
+                    "Shuffle": "Shuffle Each Song",
+                    "Fixed": "Fixed",
+                    "Sequential": "Sequential"
+                }
+            },
+            "GlobalBackgroundFixedFile": {
+                "Name": "Fixed Global Background",
+                "Description": "The venue-folder file used when Global Background Mode is Fixed. If it is missing, backgrounds are shuffled instead.",
+                "None": "(none)"
+            },
+            "UseChartSkins": {
+                "Name": "Use Chart Skins",
+                "Description": "Lets a song carry its own look while it plays: a highway.png/.jpg in the song folder (as in Clone Hero) replaces the highway image, and a yarg_skin.json can set highway colours, a colour profile and a camera preset. Every player on that song gets it; your presets come back after the song."
+            },
+            "MenuSkin": {
+                "Name": "Menu Skin",
+                "Description": "A background (background.png/.jpg or background.mp4/.webm) and optional colours (skin.json) for the menus, from a folder in custom/menuSkins. Use the button below to open that folder.",
+                "Default": "Default"
             },
             "CustomVocalsCharacter": {
                 "Name": "Custom Vocals Character",

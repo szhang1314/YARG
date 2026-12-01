@@ -183,6 +183,106 @@ Files: `Assets/Script/Themes/NoteSkins/NoteSkin.cs` and `NoteSkinManager.cs` (ne
 is a runtime copy of the theme row, so no prefab change), `Assets/Resources/NoteSkinUnlit.shader` (new),
 `Assets/StreamingAssets/noteSkins/Example Circles/*` (new), `tools/make_example_note_skin.py` (new), `en-US.json`.
 
+### qol/skins-chart-menu-bg (based on qol/all)
+
+**Three skin additions: per-chart skins, menu skins, and a choice of how global backgrounds rotate.** No scene or
+prefab changed.
+
+**A) Per-chart skins.** A song can carry its own look. It is applied automatically while that song plays and
+reverted when gameplay unloads. Setting: **Graphics > Skins > Use Chart Skins** (default ON).
+
+- **Highway image:** the song folder's `highway.png`, `highway.jpg` or `highway.jpeg`. These are Clone Hero's names
+  for a per-song highway, so charts that already ship one just work. Sources:
+  - [CH wiki, Custom Content > Song-specific Content](https://wiki.clonehero.net/books/guides-and-tutorials/page/custom-content).
+    Clone Hero's toggle for it is "Song Highways".
+  - The [SNG format's file registry](https://github.com/mdsitton/SngFileFormat), which lists `highway.{png,jpg,jpeg}`.
+
+  The image replaces the highway preset's background layer for every track player on the song (parallax 1, as for a
+  preset `background.png`). The side pattern, colours and waviness stay the player's own. Clone Hero's animated
+  `highway.webm` is not supported. CH has no per-song colour or note-skin files.
+- **`yarg_skin.json`** (optional, in the song folder):
+
+  ```json
+  {
+    "highwayPreset": "Name or GUID",
+    "colorProfile":  "Name or GUID",
+    "cameraPreset":  "Name or GUID",
+    "highway": { "BackgroundBaseColor1": "#101020", "BackgroundPatternColor": "#FF66AA", "StarPowerColor": "#00E5FF" }
+  }
+  ```
+
+  - Presets are looked up by GUID or by name (case-insensitive, built-in presets first). An unknown name logs a
+    warning and keeps the player's own preset.
+  - `highway` takes any `HighwayPreset` colour field: `StarPowerColor`, `BackgroundBaseColor1/2/3`,
+    `BackgroundPatternColor`, `BackgroundGrooveBaseColor1/2/3`, `BackgroundGroovePatternColor`. Colours are
+    `#RRGGBB` or `#RRGGBBAA`. The colours are applied to a copy of `highwayPreset`, or of the player's own highway
+    preset if none is named.
+- **.sng:** YARG.Core's public `SngFile` exposes the packed files (its listing names are lowercase), so a
+  `highway.png` or `yarg_skin.json` inside a `.sng` works too. CON packages are not supported.
+- **Players:** each player's in-memory colour profile, camera and highway preset are swapped
+  (`YargPlayer.OverridePresets`) right after `RefreshPresets` in `CreatePlayers`, and restored in
+  `GameManager.OnDestroy`. Only parts the chart defines change. The profile's saved preset ids are never touched.
+  The highway image and camera only affect track players (vocals have neither). Replays of the song get the same
+  skin.
+
+**B) Menu skins.** Folders in `<persistent data>/custom/menuSkins/<Name>/`. Setting: **Graphics > Skins > Menu Skin**
+(Default / one entry per folder; the list is re-read each time the settings are shown), plus **Open Menu Skins
+Folder**.
+
+- **`background.mp4` / `background.webm`** (video, looped, muted) **or `background.png/.jpg/.jpeg`.** Video wins if
+  both exist. The background fills the screen (cropped, not stretched) on an overlay canvas at sorting order -100,
+  so it sits over the 3D menu backdrop (`MenuBackground.prefab`) and under every menu: main menu, music library,
+  settings, profiles and so on.
+  - It is added at runtime by `MainMenuBackground` in the menu scene only.
+  - The score screen keeps its stock backdrop: it has world-space UI that an overlay would cover.
+- **`skin.json`** (optional):
+  - `"accent"` sets `BrightButton`, `HeaderPrimary`, `HeaderSelectedPrimary`, `HeaderSecondary`, `SubheaderPrimary`,
+    `ActionPrimary` and `SetlistPrimary`.
+  - `"text"` sets `BrightText`, `PrimaryText`, `TrackDefaultPrimary` and `TrackSelectedPrimary`.
+  - `"secondaryText"` sets `TrackDefaultSecondary`, `TrackSelectedSecondary` and `HeaderTertiary`.
+  - `"colors": { "<any MenuColors field>": "#hex" }` is applied last.
+  - `"backgroundDim": 0-1` adds a black overlay on the background.
+- **How colours are applied:** through YARG's one central palette, the `MenuColors` asset behind `MenuData.Colors`.
+  The getter now returns a skinned copy (rebuilt only when the skin changes); the asset itself is never modified.
+  Only UI that reads `MenuData.Colors` changes: music library rows and headers, dialog and colored buttons, the
+  Downloads menu, and similar. Colours baked into prefabs stay stock. Already-drawn screens pick up a new skin when
+  redrawn (scroll the list or reopen the menu).
+- **Example skin:** the first time the menuSkins folder is needed (the menu scene loads, or the folder button is
+  pressed) it is created with **`Example/`**: a generated 960x540 purple-to-teal gradient with pink diagonal
+  stripes (`background.png`) and a `skin.json` (pink accent, white text, light-blue secondary text, green/red
+  confirm/cancel, dim 0.2). If you delete it, it is not recreated (only a missing menuSkins folder triggers it).
+
+**C) Global background mode.** **What stock does:** when a song has no background of its own (or Disable Per-Song
+Backgrounds is on) and global backgrounds are enabled, `VenueLoader` lists the venue folder (`*.yarground`, `*.mp4`,
+`*.mov`, `*.webm`, `*.png`, `*.jpg`, `*.jpeg`, subfolders included, plus the launcher's `.yarground` venues). It
+then picks **uniformly at random every song**, with no memory, so repeats are common. Two stock problems:
+
+- An image that fails to load was retried forever (an infinite loop if every image is broken).
+- Upper-case extensions (`.PNG`) were dropped.
+
+New setting **General > Venues/Backgrounds > Global Background Mode**:
+
+- **Shuffle Each Song** (default): a random file, never one of the last 3 picks (or N-1 with N files).
+- **Fixed**: always the file chosen in the new **Fixed Global Background** dropdown, which lists the files above.
+  If that file is missing or can't be loaded, it shuffles instead.
+- **Sequential**: the next file by path order each song, wrapping around. The position is kept in the hidden
+  `LastGlobalBackground` field in settings.json, so it carries across restarts.
+
+A file that fails to load is skipped and the next candidate is tried. Disable Per-Song Backgrounds, Disable Global
+Backgrounds, Disable Default Background and Song Background Opacity work exactly as before. The mode only decides
+which global file is used.
+
+Files:
+
+- New: `Assets/Script/Skins/ChartSkin.cs`, `MenuSkinManager.cs`, `MenuSkinBackground.cs`;
+  `Settings/Types/MenuSkinSetting.cs`, `GlobalBackgroundFileSetting.cs`.
+- Changed: `Venue/VenueLoader.cs` (modes, no-repeat, skip failures), `Player/YargPlayer.cs`
+  (`OverridePresets`/`ClearPresetOverrides`), `Gameplay/GameManager.cs` and `GameManager.Loading.cs` (begin/apply/
+  revert), `Gameplay/Player/TrackPlayer.cs` and `Gameplay/Visuals/TrackMaterial.cs` (chart highway texture),
+  `Menu/Common/Data/MenuData.cs` (skinned palette), `Menu/Main/MainMenuBackground.cs` (adds the background),
+  `Settings/Types/DropdownSetting.cs` and `Menu/Settings/Visuals/DropdownSettingVisual.cs` (`RefreshOnShow` for
+  folder-backed dropdowns), `SettingsManager.cs`, `SettingsManager.Settings.cs`, `en-US.json`.
+
 ### qol/recommendations (based on qol/all)
 
 **Per-profile song recommendations at the top of the music library, and a profile switch in song select.** Stock

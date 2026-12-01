@@ -15,6 +15,7 @@ using YARG.Helpers;
 using YARG.Playback;
 using YARG.Player;
 using YARG.Settings;
+using YARG.Skins;
 using YARG.Themes;
 
 namespace YARG.Gameplay.Player
@@ -356,7 +357,7 @@ namespace YARG.Gameplay.Player
 
         protected virtual void FinishInitialization()
         {
-            TrackMaterial.Initialize(Player.HighwayPreset);
+            TrackMaterial.Initialize(Player.HighwayPreset, ChartSkin.Current?.HighwayTexture);
             CameraPositioner.Initialize(Player.CameraPreset);
             FinalizeTrackEffects();
         }
