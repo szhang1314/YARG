@@ -93,6 +93,55 @@ These QoL changes avoid touching `.unity`/`.prefab` files where possible.
 
 ## Changelog
 
+### qol/download-formats (based on qol/all)
+
+**Every file type Add Songs downloads now ends up playable: .rar/.7z are extracted, and Rock Band files with
+encrypted audio are converted with Onyx when it's installed.** Checked by downloading popular songs of each type
+from each source and running them through YARG.Core's real song scan (`CacheHandler.RunScan`) before and after.
+
+- **File format support** (share = of the RhythmVerse `yarg` listing's directly downloadable links, by first bytes;
+  Encore is all `.sng`; Packs are browse-only):
+
+  | Type | Share | Saved as | Loads in YARG before | After this branch |
+  |------|-------|----------|----------------------|-------------------|
+  | `.sng` (Encore, some RV) | all of Encore | `.sng` file | yes | yes |
+  | `.zip` (CH folder inside) | 32% of RV | extracted folder | yes | yes |
+  | `.zip` holding a Rock Band CON | some RV zips | extracted folder with the CON | only if its audio is unencrypted | converted with Onyx (below) |
+  | CON, unencrypted audio (mogg 0x0A) | ~1 in 7 sampled RV CONs | `_rb3con` file | yes | yes |
+  | CON, encrypted audio (mogg 0x0B-0x0D: Magma/C3 customs) | most RV CONs (65% of RV links are CONs) | `_rb3con` file | **no**: badsongs.txt "Mogg file uses unsupported encryption" | converted to a CH folder with Onyx (about a minute each); without Onyx: "Needs Onyx" + Locate Onyx |
+  | CON holding several songs (pack), encrypted | rare | `_rb3con` file | no | left as-is: Show File, convert with Onyx's Quick Convert |
+  | `.rar` (RAR4 tested; libarchive also reads RAR5) | ~1% of RV, 13 of 64 Packs Drive files | `.rar` file (manual extraction) | no (YARG ignores archives silently) | extracted into a folder with the system's bsdtar |
+  | `.7z` | ~1% of RV, 21 of 64 Packs Drive files | `.7z` file (manual extraction) | no | extracted the same way |
+  | Drive file shared with a `resourcekey` | a few RV links | nothing (Drive sign-in page) | no | downloaded: the key is now passed on |
+  | MediaFire, MEGA, Drive/Dropbox folders, Xbox store pages (official DLC) | ~25% of RV entries | - | browser only | browser only (unchanged) |
+
+- **.rar / .7z** are extracted with `bsdtar` (libarchive), which Windows 10/11 ships as `C:\Windows\System32\tar.exe`
+  (also looked for in `/usr/bin`, Homebrew). Same rules as zips: staged in `<name>.extracting`, a single top folder
+  flattened, `__MACOSX` dropped, absolute/`..` entries refused (listed first, and bsdtar refuses them too), 8 GB cap.
+  Nothing is bundled. Without a bsdtar the old behaviour stays (saved as-is, **Show File**, extract by hand).
+- **Encrypted Rock Band audio**: after each install `ChartConCheck` opens every CON/LIVE package in the result (the
+  file, or the extracted folder) with YARG.Core's `CONFile` and reads each `.mogg`'s version: YARG.Core plays only 0x0A
+  (unencrypted) and 0xF0 (YARG's own); anything else is skipped by the scan. The game never decrypts anything itself.
+  - With **Onyx** (https://github.com/mtolly/onyx, GPL-3.0, a separate program: *not bundled*), the download goes
+    to **Converting** and `OnyxConverter` runs the player's `onyx.exe`: `import <con> --to <tmp>`, adds a `ps` (Clone
+    Hero) target to `song.yml`, `build song.yml --target ps --to <folder>`. The result (song.ini, notes.mid, song.ogg,
+    album art) replaces the CON as `Artist - Song (Charter)/`. Found at `Program Files\OnyxToolkit\onyx.exe` (the
+    installer's default; the desktop exe also runs these commands), or wherever **Locate Onyx...** pointed
+    (`OnyxPath` setting). 15 min timeout; Cancel works mid-conversion and leaves the CON as it was.
+  - Without Onyx: status **Needs Onyx**, a warning toast, the details panel links the Onyx releases page, and the
+    browser button becomes **Locate Onyx...** (file picker; converts right away). A failed conversion shows Onyx's
+    last output line and **Convert with Onyx** retries. Packs of several songs are left to Onyx's Quick Convert.
+  - Stems follow the source: of 6 converted samples one (Them Bones) came out with drums/guitar/rhythm/vocals stems,
+    the other five as a single mixed `song.ogg` (no per-instrument muting on those).
+- **Google Drive**: links carrying `resourcekey=` (files shared before Drive's 2021 change) now pass it on; before,
+  Drive answered with a sign-in page.
+- Not changed: official Xbox store DLC and game rips (encrypted official content) stay browser-only; PS3 `.pkg` and
+  Wii files never appear in the `yarg` listing.
+- Code: `ChartArchives` (bsdtar runner), `ChartConCheck`, `OnyxConverter` (all pure C#), `ChartInstaller` (rar/7z
+  path), `ChartDownloadQueue` (`Converting` state, `EncryptedCons`, `Convert(job)`, `OnyxPath`), `RhythmVerseLinks`,
+  `ChartDownloadMenu` (statuses, hints, Locate Onyx / Convert with Onyx), `SettingsManager.Settings` (`OnyxPath`),
+  `en-US.json`.
+
 ### qol/ui-consistency (based on qol/all)
 
 **One main menu, one look.** The QoL screens are now built from runtime clones of stock YARG pieces (header,
@@ -522,7 +571,7 @@ waits 0.6 s before searching, so cycling through tabs sends no requests. Search 
     |------|---------|
     | Hosted by RhythmVerse (`/download_file/...`) | downloaded |
     | Dropbox file (`/s/`, `/scl/fi/`) | downloaded via `dl=1` |
-    | Google Drive file (`/file/d/ID`, `open?id=`, `uc?id=`) | downloaded via `drive.usercontent.google.com/download?id=ID&export=download&confirm=t`; an HTML answer (quota, sign-in) fails with "use Open in Browser" |
+    | Google Drive file (`/file/d/ID`, `open?id=`, `uc?id=`) | downloaded via `drive.usercontent.google.com/download?id=ID&export=download&confirm=t`; an HTML answer (quota, sign-in) fails with "use Open in Browser"; a `resourcekey` is passed on since qol/download-formats |
     | Any other URL ending in .sng/.zip/.rar/.7z | tried directly; a web page instead of a file fails the same way |
     | MediaFire, MEGA, Dropbox/Drive folders, store pages, anything else | **Open in Browser** only (the main button becomes Open in Browser) |
 
@@ -534,7 +583,7 @@ waits 0.6 s before searching, so cycling through tabs sends no requests. Search 
     | `.sng` | `Artist - Song (Charter).sng` |
     | `.zip` | extracted into the folder `Artist - Song (Charter)/` (a single top folder inside the zip is flattened; `__MACOSX` skipped; zip-slip safe; 8 GB cap) |
     | CON / LIVE (Rock Band) | `Artist - Song (Charter)_rb3con` as-is (YARG scans extension-less files as CON) |
-    | `.rar` / `.7z` | `Artist - Song (Charter).rar/.7z` as-is: YARG can't read them and the game has no extractor, so a toast and the details panel say to extract it, and **Show File** opens it in the file explorer. Not added to the library marks. |
+    | `.rar` / `.7z` | since qol/download-formats: extracted like a zip with the system's bsdtar. Without one: `Artist - Song (Charter).rar/.7z` as-is: YARG can't read them, so a toast and the details panel say to extract it, and **Show File** opens it in the file explorer. Not added to the library marks. |
 
     An existing chart triggers the Replace dialog as before; if the file turns out to be a different type than
     expected, it gets a " (2)" name instead of overwriting something else.

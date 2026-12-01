@@ -13,8 +13,10 @@ namespace YARG.Downloads
     /// <item>.sng: "Base.sng" (YARG loads it as is);</item>
     /// <item>.zip: extracted into the folder "Base" (a single top-level folder inside the zip is flattened);</item>
     /// <item>Rock Band CON/LIVE/PIRS: "Base_rb3con" (YARG scans any non-.sng file for CON packages);</item>
-    /// <item>.rar / .7z: "Base.rar" / "Base.7z", saved for manual extraction (YARG ships no extractor).</item>
+    /// <item>.rar / .7z: extracted into the folder "Base" like a zip, with the system's bsdtar (see
+    /// <see cref="ChartArchives"/>); where there is none, saved as "Base.rar" / "Base.7z" for manual extraction.</item>
     /// </list>
+    /// Rock Band CON files whose audio is encrypted are found afterwards by <see cref="ChartConCheck"/>.
     /// </summary>
     public static class ChartInstaller
     {
@@ -36,7 +38,8 @@ namespace YARG.Downloads
             }
 
             /// <summary>The archive was saved but YARG can't open it until the player extracts it.</summary>
-            public bool NeedsManualExtraction => Kind is ChartFileKind.Rar or ChartFileKind.SevenZip;
+            public bool NeedsManualExtraction => Kind is ChartFileKind.Rar or ChartFileKind.SevenZip &&
+                !Directory.Exists(Path);
         }
 
         public static ChartFileKind Sniff(byte[] header)
@@ -106,13 +109,21 @@ namespace YARG.Downloads
                 target = Path.Combine(folder, ChartNaming.MakeFileName(chart, $" ({n})" + Suffix(kind)));
             }
 
-            if (kind == ChartFileKind.Zip)
+            if (Extractable(kind))
             {
                 string staging = target + ".extracting";
                 try
                 {
                     DeletePath(staging);
-                    Extract(tempPath, staging, cancellationToken);
+                    if (kind == ChartFileKind.Zip)
+                    {
+                        Extract(tempPath, staging, cancellationToken);
+                    }
+                    else
+                    {
+                        ChartArchives.Extract(ChartArchives.FindTar(), tempPath, staging, MAX_EXTRACTED_BYTES,
+                            cancellationToken);
+                    }
                     DeletePath(target);
                     Directory.Move(staging, target);
                 }
@@ -139,8 +150,21 @@ namespace YARG.Downloads
             return new InstallResult(target, kind);
         }
 
+        /// <summary>Whether a download of <paramref name="kind"/> is unpacked into a folder.</summary>
+        public static bool Extractable(ChartFileKind kind)
+        {
+            return kind switch
+            {
+                ChartFileKind.Zip                            => true,
+                ChartFileKind.Rar or ChartFileKind.SevenZip => ChartArchives.FindTar() != null,
+                _                                            => false,
+            };
+        }
+
         private static string Suffix(ChartFileKind kind)
         {
+            if (Extractable(kind)) return string.Empty;
+
             return kind switch
             {
                 ChartFileKind.Sng      => ".sng",

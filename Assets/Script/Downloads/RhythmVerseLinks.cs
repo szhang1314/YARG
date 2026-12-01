@@ -12,7 +12,8 @@ namespace YARG.Downloads
     /// <item>Dropbox file links (/s/, /scl/fi/): "dl=1" serves the file - downloaded.</item>
     /// <item>Google Drive file links (/file/d/ID, open?id=ID, uc?id=ID):
     /// drive.usercontent.google.com/download?id=ID&amp;export=download&amp;confirm=t serves the file (also past the
-    /// virus-scan page) - downloaded. A Drive error/quota page comes back as HTML and is reported as such.</item>
+    /// virus-scan page) - downloaded, with the link's "resourcekey" passed on (older files need it). A Drive
+    /// error/quota/sign-in page comes back as HTML and is reported as such.</item>
     /// <item>Any other URL whose path ends in .sng/.zip/.rar/.7z - tried directly (a page instead of a file
     /// fails with a "use the browser" message).</item>
     /// <item>Everything else (MediaFire, MEGA, link shorteners, Xbox store pages for official DLC, Dropbox and
@@ -85,10 +86,14 @@ namespace YARG.Downloads
                 case "docs.google.com":
                 {
                     string id = DriveFileId(uri, path);
-                    return id == null
-                        ? null
-                        : "https://drive.usercontent.google.com/download?id=" + Uri.EscapeDataString(id) +
-                          "&export=download&confirm=t";
+                    if (id == null) return null;
+
+                    // Files shared before Drive's 2021 security update ("0B..." ids) need their link's
+                    // resourcekey; without it Drive answers with a sign-in page
+                    string key = QueryValue(uri, "resourcekey");
+                    return "https://drive.usercontent.google.com/download?id=" + Uri.EscapeDataString(id) +
+                        "&export=download&confirm=t" +
+                        (string.IsNullOrEmpty(key) ? string.Empty : "&resourcekey=" + Uri.EscapeDataString(key));
                 }
                 case "mediafire.com":
                 case "www.mediafire.com":

@@ -71,6 +71,9 @@ namespace YARG.Settings
             /// <summary>Folder the last chart download went to (offered first next time).</summary>
             public string LastChartDownloadFolder = null;
 
+            /// <summary>The player's onyx.exe for converting Rock Band downloads with encrypted audio (null: look in the usual places).</summary>
+            public string OnyxPath = null;
+
             /// <summary>
             /// Custom location of the recommendations' similarity.json (a file, or a folder holding one).
             /// Empty: &lt;persistent data&gt;/recommendations/similarity.json. Edit settings.json to set it.

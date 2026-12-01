@@ -377,8 +377,64 @@ namespace YARG.Menu.Downloads
         private ChartDownloadQueue CreateQueue()
         {
             var queue = new ChartDownloadQueue();
+            queue.OnyxPath = OnyxConverter.Find(SettingsManager.Settings.OnyxPath);
             queue.JobChanged += OnJobChanged;
             return queue;
+        }
+
+        private enum OnyxAction
+        {
+            /// <summary>Onyx found but the conversion failed (or was cancelled): try again.</summary>
+            Convert,
+            /// <summary>No Onyx: let the player point at onyx.exe.</summary>
+            Locate,
+            /// <summary>Only multi-song packs left: show the file for Onyx's Quick Convert.</summary>
+            ShowFile,
+        }
+
+        private OnyxAction EncryptedAction(ChartDownloadJob job)
+        {
+            bool anySingle = false;
+            foreach (var con in job.EncryptedCons)
+            {
+                if (con.Songs == 1) anySingle = true;
+            }
+
+            if (!anySingle) return OnyxAction.ShowFile;
+            return OnyxConverter.Find(_queue.OnyxPath) == null ? OnyxAction.Locate : OnyxAction.Convert;
+        }
+
+        /// <summary>The status of a finished job that still needs the player, or null when it's playable.</summary>
+        private static string DoneStatus(ChartDownloadJob job)
+        {
+            if (job.NeedsManualExtraction)
+            {
+                return $"<color={OTHER_CHART_COLOR}>" + Localize.Key(KEY + "ExtractNeeded") + "</color>";
+            }
+            if (job.EncryptedCons.Count > 0)
+            {
+                return $"<color={OTHER_CHART_COLOR}>" + Localize.Key(KEY + "EncryptedAudio") + "</color>";
+            }
+            return null;
+        }
+
+        private void LocateOnyx(ChartDownloadJob job)
+        {
+            string start = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            FileExplorerHelper.OpenChooseFile(start, "exe", path =>
+            {
+                if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
+                if (!string.Equals(Path.GetFileName(path), "onyx.exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    ToastManager.ToastWarning(Localize.Key(KEY + "NotOnyx"));
+                    return;
+                }
+
+                SettingsManager.Settings.OnyxPath = path;
+                SettingsManager.SaveSettings();
+                _queue.OnyxPath = path;
+                _queue.Convert(job);
+            });
         }
 
         #endregion
@@ -1288,6 +1344,12 @@ namespace YARG.Menu.Downloads
                     action = Localize.Key(KEY + "Cancel");
                     cancelAction = true;
                     break;
+                case ChartDownloadState.Converting:
+                    progress = 1f;
+                    status = Localize.Key(KEY + "Converting");
+                    action = Localize.Key(KEY + "Cancel");
+                    cancelAction = true;
+                    break;
                 case ChartDownloadState.Done:
                     status = $"<color={IN_LIBRARY_COLOR}>" + Localize.Key(KEY + "Downloaded") + "</color>";
                     break;
@@ -1303,9 +1365,9 @@ namespace YARG.Menu.Downloads
                     break;
             }
 
-            if (job is { State: ChartDownloadState.Done, NeedsManualExtraction: true })
+            if (job is { State: ChartDownloadState.Done } && DoneStatus(job) is { } attention)
             {
-                status = $"<color={OTHER_CHART_COLOR}>" + Localize.Key(KEY + "ExtractNeeded") + "</color>";
+                status = attention;
             }
 
             row.Status.text = status;
@@ -1457,7 +1519,8 @@ namespace YARG.Menu.Downloads
             _downloadButton.interactable = chart != null;
 
             bool hasPage = chart != null && RhythmVerseLinks.IsWebUrl(chart.BrowserUrl);
-            _browserButton.gameObject.SetActive(hasPage && !(job is { State: ChartDownloadState.Done, NeedsManualExtraction: true }));
+            _browserButton.gameObject.SetActive(hasPage && !(job is { State: ChartDownloadState.Done } &&
+                DoneStatus(job) != null));
             _browserLabel.text = Localize.Key(KEY + "OpenInBrowser");
 
             string label;
@@ -1489,13 +1552,39 @@ namespace YARG.Menu.Downloads
                 state = $"<color={OTHER_CHART_COLOR}>" +
                     Localize.KeyFormat(KEY + "ExtractHint", Plain(Path.GetFileName(job.FinalPath))) + "</color>";
             }
+            else if (job is { State: ChartDownloadState.Done } && job.EncryptedCons.Count > 0)
+            {
+                // Rock Band audio YARG can't play: convert with Onyx, find Onyx, or show the file (packs)
+                label = Localize.Key(KEY + "DownloadAgain");
+                color = MenuData.Colors.ConfirmButton;
+                _browserButton.gameObject.SetActive(true);
+                var action = EncryptedAction(job);
+                _browserLabel.text = Localize.Key(KEY + action switch
+                {
+                    OnyxAction.Convert => "ConvertWithOnyx",
+                    OnyxAction.Locate  => "LocateOnyx",
+                    _                  => "ShowFile",
+                });
+
+                string hint = action switch
+                {
+                    OnyxAction.Locate  => Localize.KeyFormat(KEY + "EncryptedHintNoOnyx", OnyxConverter.RELEASES_URL),
+                    OnyxAction.Convert => Localize.KeyFormat(KEY + "EncryptedHintFailed",
+                        Plain(job.ConvertError ?? string.Empty)),
+                    _                  => Localize.Key(KEY + "EncryptedHintPack"),
+                };
+                state = $"<color={OTHER_CHART_COLOR}>" + hint + "</color>";
+            }
             else if (job is { IsPending: true })
             {
                 label = Localize.Key(KEY + "CancelDownload");
                 color = MenuData.Colors.CancelButton;
-                state = job.State == ChartDownloadState.Queued
-                    ? Localize.Key(KEY + "Queued")
-                    : Localize.KeyFormat(KEY + "DownloadingPercent", Localize.Percent(job.Progress));
+                state = job.State switch
+                {
+                    ChartDownloadState.Queued     => Localize.Key(KEY + (job.ConvertQueued ? "ConvertQueued" : "Queued")),
+                    ChartDownloadState.Converting => Localize.Key(KEY + "ConvertingHint"),
+                    _ => Localize.KeyFormat(KEY + "DownloadingPercent", Localize.Percent(job.Progress)),
+                };
             }
             else
             {
@@ -1661,6 +1750,23 @@ namespace YARG.Menu.Downloads
                 return;
             }
 
+            if (_queue.Find(chart) is { State: ChartDownloadState.Done } encrypted && encrypted.EncryptedCons.Count > 0)
+            {
+                switch (EncryptedAction(encrypted))
+                {
+                    case OnyxAction.Convert:
+                        _queue.Convert(encrypted);
+                        break;
+                    case OnyxAction.Locate:
+                        LocateOnyx(encrypted);
+                        break;
+                    default:
+                        FileExplorerHelper.OpenToFile(encrypted.EncryptedCons[0].Path);
+                        break;
+                }
+                return;
+            }
+
             OpenInBrowser(chart.BrowserUrl);
         }
 
@@ -1771,6 +1877,14 @@ namespace YARG.Menu.Downloads
                     ToastManager.ToastWarning(Localize.KeyFormat(KEY + "ExtractToast", name,
                         Path.GetFileName(job.FinalPath)));
                     break;
+                case ChartDownloadState.Done when job.EncryptedCons.Count > 0:
+                    // A Rock Band package YARG's scan would skip ("unsupported encryption")
+                    RefreshAllRows();
+                    UpdateDetails();
+                    ToastManager.ToastWarning(Localize.KeyFormat(job.ConvertError != null
+                        ? KEY + "ConvertFailedToast"
+                        : KEY + "EncryptedToast", name, job.ConvertError ?? string.Empty));
+                    break;
                 case ChartDownloadState.Done:
                     _downloadedAny = true;
                     _library.Add(job.Chart);
@@ -1778,7 +1892,9 @@ namespace YARG.Menu.Downloads
                     RefreshAllRows();
                     UpdateDetails();
 
-                    ToastManager.ToastSuccess(Localize.KeyFormat(KEY + "DownloadedToast", name));
+                    ToastManager.ToastSuccess(Localize.KeyFormat(job.Converted
+                        ? KEY + "ConvertedToast"
+                        : KEY + "DownloadedToast", name));
                     if (!IsScannedFolder(job.Folder))
                     {
                         ToastManager.ToastWarning(Localize.KeyFormat(KEY + "NotInSongFolders", job.Folder));
@@ -1845,8 +1961,8 @@ namespace YARG.Menu.Downloads
                 {
                     ChartDownloadState.Queued      => Localize.Key(KEY + "Queued"),
                     ChartDownloadState.Downloading => Localize.Percent(job.Progress),
-                    ChartDownloadState.Done when job.NeedsManualExtraction =>
-                        $"<color={OTHER_CHART_COLOR}>" + Localize.Key(KEY + "ExtractNeeded") + "</color>",
+                    ChartDownloadState.Converting  => Localize.Key(KEY + "Converting"),
+                    ChartDownloadState.Done when DoneStatus(job) is { } attention => attention,
                     ChartDownloadState.Done        => $"<color={IN_LIBRARY_COLOR}>" + Localize.Key(KEY + "Downloaded") + "</color>",
                     ChartDownloadState.Failed      => $"<color={FAILED_COLOR}>" + Localize.Key(KEY + "Failed") + "</color>",
                     _                              => Localize.Key(KEY + "Cancelled"),
