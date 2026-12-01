@@ -93,6 +93,79 @@ These QoL changes avoid touching `.unity`/`.prefab` files where possible.
 
 ## Changelog
 
+### qol/ui-consistency (based on qol/all)
+
+**One main menu, one look.** The QoL screens are now built from runtime clones of stock YARG pieces (header,
+list, rows, sidebar, buttons, fonts, menu palette) through a small kit, and the main menu is regrouped.
+
+#### Menu map
+
+| Main menu | Opens | Notes |
+|---|---|---|
+| Quickplay | stock music library | unchanged |
+| **Practice** | **Practice hub** (`PracticeHubMenu`, `MenuManager.Menu.PracticeHub`) | rows: **Song Practice** (stock practice: music library in Practice mode), **Pitch Practice**, **Improvement** (profile → song → sections); the side panel describes the selected row; Back → main menu |
+| **Players** | one screen, header tabs **Profiles \| Controls** (`PlayersTabs`) | Profiles = our `ProfilesMenu` list; Controls = the stock Profiles/connections screen (`ProfileListMenu`) with the same header injected. **Left/Right** (or clicking a tab) switches; the tabs swap the top menu (`MenuManager.SwapTopMenu`), so Back from either tab returns to the main menu. If `profiles.db` is unavailable, Players opens on Controls |
+| **Download Songs** | Downloads | now a real entry (clone of a main-menu button, placed after Players); the Blue help-bar shortcut and the music library's More Options entry stay |
+| History | stock | |
+| Settings | stock | |
+| Exit | stock | (Credits stays hidden) |
+
+Removed as top-level entries: Pitch Practice, Practice Improvement, Controls, Profiles. Kept paths: a profile
+page's **Practice Improvement →** row; Quickplay's Profile overlay → Create Profile (still ends at the main
+menu; header tabs are hidden while creating); the Who's Playing / no-microphone / no-players hints now say
+**Players → Controls**. The prefab's persistent onClick targets are unchanged (`MainMenu.Practice` now opens the
+hub, `MainMenu.Profiles` opens Players), so there is no prefab edit. `MainMenuLayout` (scroll when offscreen,
+labels fitted left of the socials, Credits hidden) runs after the Download Songs clone is added.
+
+#### The kit (`Assets/Script/Menu/QolKit/`, namespace `YARG.Menu.QolKit`)
+
+Stock pieces are found on the registered menus (`QolStock`: Profiles list, History, Settings), cloned under a hidden
+inactive staging object, stripped of their behaviours (only UnityEngine/TMPro components stay) and placed. A missing
+piece logs once and falls back to a plain equivalent.
+
+| Class | API | Cloned from |
+|---|---|---|
+| `QolScreen` | `Create(name, Menu? menu, sortingOrder?)` → inactive host; `Header`, `Body` (between the 160 px header and the 75 px help bar), `Register()`, `Split(out listArea, out QolPanel sidebar, width = 725, sidebarHeader)` (also static `Split(area, …)`) | Profiles list's canvas + scaler |
+| `QolHeader` | `Create(parent)`; `SetTitle(title, subtitle?)` (single / double header); `SetTabs(IReadOnlyList<QolTab>, selectedId)` (null hides the strip); `ShowTab(id)` (no event); `StepTab(dir)`; `TabChanged`, `Back`; `SelectedTab`, `HasTabs` | History's header (HeaderTabs, red back button, gradients) |
+| `QolList` | `Create(name, parent)`; `AddRow(text, detail?, height = 64, confirmOnClick)`, `AddLabel`, `AddSection(text)`, `AddCustomRow(height, navigatable)` + `Commit(row, navigate = true)`; `Clear()`, `SelectedRow`, `SelectedIndex`, `Select(i)`, `ScrollTo`; `SelectionChanged` (keyboard/controller selection scrolls into view) | Profiles list's ScrollView; profile row (background, 2 px border, SelectionGradient highlight); list header |
+| `QolPanel` | `Create(name, parent, header = true, headerHeight = 90)` → `Rect`, `Body`, `Title`; `Strip(name, parent)`; `ListBackground(name, parent)` | Profiles sidebar art + its header strip; list background |
+| `QolButton` | `Create(name, parent, background, onClick, out label, fontSize?)`; `CreateChip(name, parent, out label, fontSize?)` → `QolNavItem`; `SetColor(button, label, bg)` | the sidebar's Edit Profile round button |
+| `QolInput` | `Create(name, parent, placeholder, fontSize?)` | Settings search field |
+| `QolNavItem` | `Confirmed`, `Adjusted(dir)`, `SelectedChanged`, `ConfirmOnClick` | (was `DownloadNavItem`) |
+| `QolText` | `Create(name, parent, QolTextStyle, alignment, size?)`, `Apply(text, style, size?)`, `Font/Size/ColorOf(style)`. Styles: Title, Subtitle, Section, Row, RowDetail, PanelTitle, Body, Caption, Button | font/size/style read from stock TMPs (header title, sub header, list header, profile name, setting description, sidebar title, button label) |
+| `QolColors` | `Text, Dim, Disabled, Section, Accent, Highlight, Positive, Negative, Warning, ButtonPrimary/Secondary/Cancel/Dark/Disabled`; `Faint(a)`, `WithAlpha`, `Hex`, `Tint`, `TextOn(bg)` | every value is read through the `MenuData.Colors` getter, which returns `MenuSkinManager.ApplyColors(_colors)`, so menu skins apply (verified: nothing reads `_colors` directly, and no hard-coded colour is left in the migrated screens' chrome) |
+| `QolListScreen` | base MonoBehaviour: `Create<T>(menu, name, sidebarWidth)`; `Build()`, `Back()`, `AddEntries`, `OnSelectionChanged`, `OnTabChanged`, `LeftRightSwitchesTabs`; helpers `SetTitle`, `AddHeading/AddLabel/AddRow`, `RebuildScheme` (Green/Red/Up/Down; Left/Right = tabs or Change) | screen + list + side panel + hint caption |
+
+Dialogs stay `DialogManager`; overlays stay `PopupMenu`.
+
+#### Audit (before → after), against stock Profiles list / History / Music Library / Settings
+
+| Screen | Fonts | Colours | Header | Rows / selection | Help bar |
+|---|---|---|---|---|---|
+| Pitch Practice | TMP default font (not Barlow), title 56 bold centred → kit Body/Caption (Barlow via stock TMPs), sizes kept | full-screen (0.02, 0.02, 0.04, .94) overlay, white text, white .6 dim, selection (1, .83, .23) → stock list background art, `QolColors.Text/Dim/Highlight` | none (centred title, no back button) → stock header with title + red back (does what Red does on each screen) | custom 1100×58 rows, white .08 highlight → same rows, `Faint(.08)` highlight, Highlight-coloured text | own schemes on the stock help bar → unchanged |
+| Downloads | Barlow found by name, own sizes → `QolText` styles | `DownloadMenuUi` constants (panel black .55, rows white .05/.08, selected white .20, chips white .10, input black .6, dim white .6) and `#5BD67A / #E8C547 / #FF6B6B` status colours → stock panel/row art, `QolColors.Positive/Highlight/Negative` | own 46 pt bold title + coloured tab chips → stock header, sources as stock header tabs | own alternating rows + white overlay → stock row shell + stock selection gradient; filter chips = stock dark buttons with the stock selection outline | unchanged |
+| Profiles / Improvement (`ProfileMenuBase`) | own title 46 bold, subtitle 24, rows 24, hint 21 → stock header (single/double), Row/RowDetail/Caption styles | black .55 panels, alternating rows, white .20 selection; legend `#73BFFF / #FFD14D` → stock list + sidebar art; graph series and legend from `Accent` (.75 alpha) and `Highlight` | own title text → stock header (+ Players tabs on the list page) | own rows → stock row shell / selection | unchanged scheme; Left/Right also switch Players tabs on the list page |
+| Create flow + tabs | as Profiles | as Profiles | own title → stock header, tabs hidden | Genres/Artists/Songs stay **list rows** (» marks the active one, Left/Right cycle) so navigation is unchanged | unchanged |
+| LineChart | default font labels → `QolText` Caption (axis 18) | grid white .12 → `QolColors.Faint()`; series colours come from the kit | — | — | — |
+| Practice hub / Players | built on the kit | kit | stock header (Players: tabs) | stock list rows | Green/Red/Up/Down (+ Left/Right tab switch on Players) |
+
+**Couldn't match stock exactly:** dense lists use 64 px rows (the stock row is 98) with the Row font at 0.85 so long
+lists fit; Pitch Practice's setup rows stay custom (centred value with clickable < > arrows); the Downloads
+details pane and download queue keep their own layout inside a stock sidebar; Controls keeps its stock
+prefab body, and the injected Players header replaces its `GenericHeader` at runtime; the lane, graph and progress
+bars keep their own drawing.
+
+#### Files
+
+- New: `Assets/Script/Menu/QolKit/*`, `Main/PracticeHubMenu.cs`, `Profiles/PlayersTabs.cs`.
+- Changed: `Main/MainMenu.cs`, `MenuManager.cs` (`Menu.PracticeHub`, `SwapTopMenu`), `Profiles/*Menu*.cs`,
+  `Profiles/LineChart.cs`, `Downloads/ChartDownloadMenu.cs`, `Downloads/ChartPacksPanel.cs`,
+  `PitchPractice/PitchPracticeMenu.cs`, `PitchPractice/PitchPracticeLane.cs` (label font), `en-US.json`
+  (`Menu.PracticeHub.*`, `Menu.Players.*`, main-menu label "Players", colour placeholders in the graph legends,
+  "Players → Controls" hints).
+- Removed: `Downloads/DownloadMenuUi.cs` (`DownloadNavItem` became `QolKit/QolNavItem`).
+- No prefab or scene edits.
+
 ### qol/profiles (based on qol/all)
 
 **Profiles are people; instrument connections are controllers.** What stock YARG calls a *profile* (binding,
