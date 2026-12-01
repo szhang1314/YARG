@@ -1,10 +1,12 @@
 ﻿using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using YARG.Core.Game;
 using YARG.Core.Song;
 using YARG.Helpers.Extensions;
 using YARG.Scores;
 using YARG.Song;
+using YARG.Song.Recommendations;
 
 namespace YARG.Menu.MusicLibrary
 {
@@ -12,6 +14,19 @@ namespace YARG.Menu.MusicLibrary
     {
         public const int RECOMMEND_SONGS_COUNT = 10;
 
+        /// <summary>Size of the per-profile list (QoL fork).</summary>
+        public const int PERSONAL_RECOMMEND_COUNT = 15;
+
+        /// <summary>
+        /// Per-profile recommendations seeded by the profile's recent plays (see <see cref="SongRecommender"/>).
+        /// Empty when the profile has no usable history; callers then fall back to <see cref="GetRecommendedSongs"/>.
+        /// </summary>
+        public static List<Recommendation> GetRecommendations(YargProfile profile, bool shuffle)
+        {
+            return SongRecommender.Recommend(profile, PERSONAL_RECOMMEND_COUNT, shuffle);
+        }
+
+        /// <summary>Stock YARG's list: a most-played song or two, then random picks.</summary>
         public static SongEntry[] GetRecommendedSongs()
         {
             var songs = new SongEntry[RECOMMEND_SONGS_COUNT];

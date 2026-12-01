@@ -70,6 +70,12 @@ namespace YARG.Settings
             /// <summary>Folder the last chart download went to (offered first next time).</summary>
             public string LastChartDownloadFolder = null;
 
+            /// <summary>
+            /// Custom location of the recommendations' similarity.json (a file, or a folder holding one).
+            /// Empty: &lt;persistent data&gt;/recommendations/similarity.json. Edit settings.json to set it.
+            /// </summary>
+            public string RecommendationsDataPath = null;
+
             public SortAttribute LibrarySort = SortAttribute.Name;
             public SortAttribute PreviousLibrarySort = SortAttribute.Name;
 

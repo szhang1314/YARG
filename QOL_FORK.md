@@ -93,6 +93,56 @@ These QoL changes avoid touching `.unity`/`.prefab` files where possible.
 
 ## Changelog
 
+### qol/recommendations (based on qol/all)
+
+**Per-profile song recommendations at the top of the music library, and a profile switch in song select.** Stock
+YARG's "Recommended Songs" section (a most-played song or two plus random picks, `RecommendedSongs.cs`) is extended,
+not duplicated: when the viewed profile has play history, the same section becomes **RECOMMENDED FOR <PROFILE>**
+with 15 songs, each showing a short reason after the artist ("Similar to Billie Jean — shared: pop, funk"). A profile
+with no plays (or no plays of songs still in the library) gets the stock list. The section follows the stock rules:
+Filters > Show Recommendations toggles it, and it appears for the sorts before Instrument and not while searching.
+Clicking its header shuffles the list a little (scores ×0.8–1.2).
+
+- **Similarity data** (optional): `similarity.json` from `scripts/music_similarity.py` in the rhythm_game_generator
+  repo (MusicBrainz/ListenBrainz/Discogs genres and artist similarity, top 20 similar library songs per song).
+  - Copy it to `<persistent data>/recommendations/similarity.json`, e.g. for a Test Build
+    `%USERPROFILE%\AppData\LocalLow\YARC\YARG\dev\recommendations\similarity.json` (`release\` for a plain build).
+  - Or point at it from `settings.json` (game closed): `"RecommendationsDataPath": "C:\\path\\to\\similarity.json"`
+    (a folder holding `similarity.json` works too). Empty/null = the default location.
+  - Loaded on a background thread when the library opens (≈12 MB, about a second); reloaded when the file changes.
+    The log says `Recommendations: loaded N songs` and `Recommendations: X of Y library songs matched`.
+  - Missing or unreadable file: everything still works with the offline fallback below.
+- **Matching songs to the data:** song key = `key_text(artist) + "|" + key_text(name)`, ported exactly from
+  `rhythm_gen/music_meta.py` (`SongKey.cs`: strip a trailing `HH:MM MM/DD` tag, NFKD, drop combining marks, lowercase,
+  `&` → ` and `, non-`[0-9a-z]` runs → one space, trim). Checked against Python on all 2,375 library entries plus
+  tricky strings (0 differences), and 20 random song.ini songs from the library were all found in the data.
+  If a key is unknown, the chart's path relative to a song folder (or the data's `library_root`) is tried
+  (CON files: the title picks between the songs in one file).
+- **Algorithm** (`SongRecommender.cs`):
+  - Seeds: the viewed profile's last 5 distinct songs from the score database (`ScoreContainer.GetRecentPlays`, a new
+    query joining `PlayerScores` (per profile `PlayerId`, instrument, difficulty) with `GameRecords` (date, song
+    checksum); replays excluded), weights 1, .75, .56, .42, .32 newest first.
+  - `base = Σ seed_weight × similarity` over the seeds' similar-song lists. Seeds the data doesn't know (or too few
+    candidates) add the offline fallback: same artist 0.55, same song.ini genre 0.35 (× seed weight; × 0.5 as a top-up).
+  - `score = base × instrument × difficulty × freshness × genre bonus`:
+    no part for the profile's instrument ×0.2, part without the profile's difficulty ×0.75;
+    tier distance from the seeds' mean tier `max(0.55, 1 − 0.12 × |Δtier|)`;
+    never played ×1.15, last played > 30 days ago ×1.05, > 7 days ×0.95, else ×0.85;
+    never played and shares a genre with a seed ×1.10.
+  - Songs from the profile's last 15 plays are dropped; at most 2 per artist; one chart per song (not a duplicate,
+    with the profile's instrument when possible). The reason is the strongest single seed contribution.
+  - Recomputed when you come back from a song, switch profile, players change, or the data finishes loading.
+- **Profile switch: Select** (keyboard Backspace, controller Select/Back) in the music library, shown in the help bar
+  as "Switch Profile". It cycles through the active human players' profiles (all human profiles if none is signed in);
+  the library header shows `QUICKPLAY · <profile>`. It only changes which profile the library is shown for: players,
+  their bindings, instruments and the score/star columns are untouched. With one profile it shows a toast.
+
+Files: `Assets/Script/Song/Recommendations/` (new: `SongKey.cs`, `SimilarityData.cs` (+`SimilarityStore`),
+`LibrarySongKeys.cs`, `SongRecommender.cs`), `Menu/MusicLibrary/LibraryProfile.cs` (new), `RecommendedSongs.cs`,
+`MusicLibraryMenu.cs`, `MusicLibraryMenu.SortFilter.cs`, `ViewTypes/SongViewType.cs` (reason text),
+`Scores/ScoreDatabase.cs` (`QueryPlayerRecentPlays`, `PlayerPlayRecord`), `Scores/ScoreContainer.cs`,
+`Settings/SettingsManager.Settings.cs` (`RecommendationsDataPath`), `en-US.json`.
+
 ### qol/more-sources (based on qol/all)
 
 **Download Songs gets two more sources: RhythmVerse (searchable) and Packs (browse-only).** Tabs on the title row:

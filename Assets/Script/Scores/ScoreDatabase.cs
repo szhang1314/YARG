@@ -57,6 +57,18 @@ namespace YARG.Scores
     }
 
     /// <summary>
+    /// One play by one profile: the song, when it was played, and on what.
+    /// Used by the library's recommendations (most recent plays first).
+    /// </summary>
+    public class PlayerPlayRecord
+    {
+        public byte[]     SongChecksum { get; set; }
+        public DateTime   Date         { get; set; }
+        public Instrument Instrument   { get; set; }
+        public Difficulty Difficulty   { get; set; }
+    }
+
+    /// <summary>
     /// The score database.
     /// </summary>
     /// <remarks>
@@ -426,6 +438,25 @@ namespace YARG.Scores
                 )
                 .Select((record) => new SongRecord(record.Id, record.SongChecksum))
                 .ToList();
+        }
+
+        /// <summary>
+        /// The profile's plays (not replays), newest first, at most <paramref name="maxCount"/>.
+        /// </summary>
+        public List<PlayerPlayRecord> QueryPlayerRecentPlays(Guid playerId, int maxCount)
+        {
+            return Query<PlayerPlayRecord>(
+                @"SELECT gr.SongChecksum, gr.Date, ps.Instrument, ps.Difficulty FROM PlayerScores ps
+                INNER JOIN GameRecords gr
+                    ON ps.GameRecordId = gr.Id
+                WHERE ps.PlayerId = ?
+                    AND ps.IsReplay = 0
+                    AND gr.PlayedWithReplay = 0
+                ORDER BY gr.Date DESC, ps.Id DESC
+                LIMIT ?",
+                playerId,
+                maxCount
+            );
         }
 
         public List<PlayCountRecord> QueryPlayerMostPlayedSongs(YargProfile profile, SortOrdering ordering)

@@ -12,8 +12,10 @@ using YARG.Localization;
 using YARG.Menu.Data;
 using YARG.Menu.Persistent;
 using YARG.Playlists;
+using YARG.Scores;
 using YARG.Settings;
 using YARG.Song;
+using YARG.Song.Recommendations;
 
 namespace YARG.Menu.MusicLibrary
 {
@@ -22,6 +24,13 @@ namespace YARG.Menu.MusicLibrary
 #nullable enable
         private static SongEntry[]? _recommendedSongs;
 #nullable disable
+
+        // QoL recommendations: reasons for the per-profile list, and when it was computed
+        private static readonly Dictionary<SongEntry, string> _recommendationReasons = new();
+        private static string _recommendationsProfileName;
+        private static string _recommendationsStamp;
+        private static bool   _shuffleNextRecommendations;
+        private static int    _seenSimilarityLoadCount = -1;
 
         private static string _currentSearch = string.Empty;
 
@@ -83,6 +92,13 @@ namespace YARG.Menu.MusicLibrary
 
         private void SetRecommendedSongs()
         {
+            bool shuffle = _shuffleNextRecommendations;
+            _shuffleNextRecommendations = false;
+            _recommendationReasons.Clear();
+            _recommendationsProfileName = null;
+            _recommendationsStamp = GetRecommendationsStamp();
+            _seenSimilarityLoadCount = SimilarityStore.LoadCount;
+
             if (!SettingsManager.Settings.ShowRecommendedSongs.Value)
             {
                 _recommendedSongs = null;
@@ -91,12 +107,74 @@ namespace YARG.Menu.MusicLibrary
 
             if (SongContainer.Count > RecommendedSongs.RECOMMEND_SONGS_COUNT)
             {
-                _recommendedSongs = RecommendedSongs.GetRecommendedSongs();
+                // QoL: per-profile list when the viewed profile has history, stock list otherwise
+                var profile = LibraryProfile.Current;
+                var recommendations = RecommendedSongs.GetRecommendations(profile, shuffle);
+                if (recommendations.Count > 0)
+                {
+                    _recommendedSongs = recommendations.Select(r => r.Song).ToArray();
+                    foreach (var r in recommendations)
+                    {
+                        _recommendationReasons[r.Song] = r.Reason;
+                    }
+                    _recommendationsProfileName = profile.Name;
+                }
+                else
+                {
+                    _recommendedSongs = RecommendedSongs.GetRecommendedSongs();
+                }
             }
             else
             {
                 _recommendedSongs = null;
             }
+        }
+
+        /// <summary>
+        /// Changes whenever the per-profile list could change: viewed profile, its newest play,
+        /// the similarity data, the song list, or the setting.
+        /// </summary>
+        private static string GetRecommendationsStamp()
+        {
+            SimilarityStore.EnsureLoaded();
+            var profile = LibraryProfile.Current;
+            long newest = 0;
+            if (profile != null)
+            {
+                var plays = ScoreContainer.GetRecentPlays(profile.Id, 1);
+                if (plays.Count > 0) newest = plays[0].Date.Ticks;
+            }
+
+            return ZString.Concat(profile?.Id.ToString() ?? "-", "|", newest, "|", SimilarityStore.LoadCount, "|",
+                SongContainer.Songs?.GetHashCode() ?? 0, "|", SettingsManager.Settings.ShowRecommendedSongs.Value);
+        }
+
+        private bool RecommendationsAreStale()
+        {
+            return GetRecommendationsStamp() != _recommendationsStamp;
+        }
+
+        /// <summary>
+        /// Recompute the recommended section in place (profile switch, data finished loading),
+        /// keeping the search and the selection.
+        /// </summary>
+        private void RebuildRecommendations()
+        {
+            if (MenuState != MenuState.Library || PlaylistMode)
+            {
+                SetRecommendedSongs();
+                return;
+            }
+
+            var snapshot = CaptureSelectionSnapshot();
+            SetRecommendedSongs();
+            RequestViewListUpdate();
+            RestoreSelectionSnapshot(snapshot);
+        }
+
+        public string GetRecommendationReason(SongEntry song)
+        {
+            return song != null && _recommendationReasons.TryGetValue(song, out var reason) ? reason : null;
         }
 
         private void UpdateSearch(bool force)

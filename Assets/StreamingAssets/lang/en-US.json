@@ -554,6 +554,19 @@
                 "Plural": "RECOMMENDED SONGS"
             },
             "RecommendedSongsHelp": "Refresh List of Recommended Songs",
+            "RecommendedFor": "RECOMMENDED FOR {0}",
+            "RecommendedForHelp": "Based on Recent Plays (Click to Shuffle)",
+            "Recommend": {
+                "SimilarTo": "Similar to {0}",
+                "SimilarShared": "Similar to {0} — shared: {1}",
+                "SimilarArtist": "Similar to {0} — similar artist",
+                "SameArtist": "Same artist as {0}",
+                "SameGenre": "Same genre as {0} ({1})"
+            },
+            "ProfileHeader": "{0}  ·  {1}",
+            "SwitchProfile": "Switch Profile",
+            "SwitchProfileOnlyOne": "Only one profile is active. Add another player to switch profiles.",
+            "SwitchedProfile": "Song select shown for {0}",
             "PlayableSongs": "PLAYABLE SONGS",
             "RandomSong": "RANDOM SONG",
             "Playlists": "PLAYLIST MANAGER",
