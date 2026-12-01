@@ -17,6 +17,7 @@ using YARG.Localization;
 using YARG.Menu.Data;
 using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
+using YARG.Menu.QolKit;
 using YARG.Settings;
 using YARG.Song;
 
@@ -42,9 +43,13 @@ namespace YARG.Menu.Downloads
         private const int QUEUE_SLOTS = 5;
         private const int MAX_DIFFICULTY = 6;
 
-        private const string IN_LIBRARY_COLOR = "#5BD67A";
-        private const string OTHER_CHART_COLOR = "#E8C547";
-        private const string FAILED_COLOR = "#FF6B6B";
+        private const float ROW_HEIGHT = 70f;
+        private const float CHIP_FONT_SIZE = 18f;
+
+        // Rich-text colours from the (skinned) menu palette
+        private static string IN_LIBRARY_COLOR => QolColors.Hex(QolColors.Positive);
+        private static string OTHER_CHART_COLOR => QolColors.Hex(QolColors.Highlight);
+        private static string FAILED_COLOR => QolColors.Hex(QolColors.Negative);
 
         private static readonly ChartInstrumentFilter[] InstrumentCycle =
         {
@@ -83,7 +88,7 @@ namespace YARG.Menu.Downloads
         {
             public RemoteChart Chart;
             public RectTransform Rect;
-            public DownloadNavItem Item;
+            public QolNavItem Item;
             public TextMeshProUGUI Title;
             public TextMeshProUGUI Sub;
             public TextMeshProUGUI Status;
@@ -140,7 +145,7 @@ namespace YARG.Menu.Downloads
         private int _lastFilterIndex;
 
         // UI
-        private readonly List<(Button Button, TextMeshProUGUI Label)> _tabButtons = new();
+        private QolScreen _screen;
         private TMP_InputField _searchInput;
         private GameObject _filterRow;
         private GameObject _searchBody;
@@ -148,6 +153,7 @@ namespace YARG.Menu.Downloads
         private NavigationGroup _filterGroup;
         private readonly List<TextMeshProUGUI> _chipLabels = new();
         private TextMeshProUGUI _resultsStatus;
+        private QolList _results;
         private ScrollRect _resultsScroll;
         private RectTransform _resultsContent;
         private NavigationGroup _resultsGroup;
@@ -186,8 +192,8 @@ namespace YARG.Menu.Downloads
             var manager = MenuManager.Instance;
             if (_instance == null)
             {
-                _instance = Create(manager.transform);
-                manager.RegisterMenu(_instance.GetComponent<MenuObject>());
+                _instance = Create();
+                _instance._screen.Register();
             }
 
             _instance._refreshLibrary = refreshLibrary;
@@ -206,29 +212,12 @@ namespace YARG.Menu.Downloads
             await SongContainer.RunRefresh(false, context);
         }
 
-        private static ChartDownloadMenu Create(Transform parent)
+        private static ChartDownloadMenu Create()
         {
-            // Built inactive so no component wakes up before it is fully set up
-            var host = new GameObject("ChartDownloadMenu", typeof(RectTransform)) { layer = DownloadMenuUi.UI_LAYER };
-            host.SetActive(false);
-            host.transform.SetParent(parent, false);
-
-            // Same canvas setup as the prefab menus (e.g. CreditsMenu)
-            var canvas = host.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 1;
-            canvas.additionalShaderChannels = AdditionalCanvasShaderChannels.TexCoord1 |
-                AdditionalCanvasShaderChannels.Normal | AdditionalCanvasShaderChannels.Tangent;
-
-            var scaler = host.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920, 1080);
-            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
-
-            host.AddComponent<GraphicRaycaster>();
-            host.AddComponent<MenuObject>().Initialize(MenuManager.Menu.Downloads, true);
-
-            var menu = host.AddComponent<ChartDownloadMenu>();
+            // Built inactive (kit screen: stock canvas, header and help-bar gap) so nothing wakes up early
+            var screen = QolScreen.Create("ChartDownloadMenu", MenuManager.Menu.Downloads);
+            var menu = screen.gameObject.AddComponent<ChartDownloadMenu>();
+            menu._screen = screen;
             menu.Build();
             return menu;
         }
@@ -519,12 +508,7 @@ namespace YARG.Menu.Downloads
                 placeholder.text = Localize.Key(KEY + (packs ? "Packs.FilterPlaceholder" : "SearchPlaceholder"));
             }
 
-            for (int i = 0; i < _tabButtons.Count; i++)
-            {
-                var (button, label) = _tabButtons[i];
-                DownloadMenuUi.SetButtonColor(button, label,
-                    i == _tab ? MenuData.Colors.BrightButton : DownloadMenuUi.ChipColor);
-            }
+            _screen.Header.ShowTab(TabId(_tab));
 
             UpdateChipLabels();
         }
@@ -689,10 +673,6 @@ namespace YARG.Menu.Downloads
             {
                 SetFocus(Focus.Results);
             }
-            else if (origin == SelectionOrigin.Navigation)
-            {
-                DownloadMenuUi.ScrollTo(_resultsScroll, (RectTransform) selected.transform);
-            }
 
             UpdateDetails();
 
@@ -716,75 +696,52 @@ namespace YARG.Menu.Downloads
 
         private void Build()
         {
-            DownloadMenuUi.LoadFonts();
-            var colors = MenuData.Colors;
+            var body = _screen.Body;
 
-            // Leaves room for the help bar at the bottom
-            var root = DownloadMenuUi.Rect("Root", transform).Fill(80, 36, 80, 110);
+            // Stock header: title, back button, and the sources as stock header tabs (Encore | RhythmVerse | Packs)
+            var header = _screen.Header;
+            header.SetTitle(Localize.Key(KEY + "Title"));
+            var tabs = new List<QolTab>();
+            for (int i = 0; i < TabCount; i++)
+            {
+                tabs.Add(new QolTab(TabId(i), i < _sources.Length ? _sources[i].Name : Localize.Key(KEY + "Packs.Tab")));
+            }
+            header.SetTabs(tabs, TabId(_tab));
+            header.Back = () => Guard(Back);
+            header.TabChanged += id =>
+            {
+                int index = tabs.FindIndex(t => t.Id == id);
+                if (index >= 0) Guard(() => SelectTab(index));
+            };
 
-            var title = DownloadMenuUi.Text("Title", root, 46, colors.BrightText, TextAlignmentOptions.MidlineLeft,
-                DownloadMenuUi.Bold);
-            title.rectTransform.TopStrip(0, 60);
-            title.text = Localize.Key(KEY + "Title");
+            BuildSearchRow(body);
+            BuildFilterRow(body);
 
-            BuildTabs(root);
-            BuildSearchRow(root);
-            BuildFilterRow(root);
-
-            var body = DownloadMenuUi.Rect("Body", root).Fill(0, 200, 0, 0);
-            _searchBody = body.gameObject;
-            BuildResults(body);
-            BuildDetails(body);
+            var columns = QolLayout.Rect("Columns", body).Fill(0, 146, 0, 0);
+            _searchBody = columns.gameObject;
+            QolScreen.Split(columns, out var listArea, out var details, QolScreen.SIDEBAR_WIDTH, false);
+            BuildResults(listArea);
+            BuildDetails(details.Body);
 
             // The Packs tab replaces the filters and the results/details below the search box
-            var packsArea = DownloadMenuUi.Rect("Packs Area", root).Fill(0, 140, 0, 0);
+            var packsArea = QolLayout.Rect("Packs Area", body).Fill(0, 86, 0, 0);
             _packs = ChartPacksPanel.Create(packsArea);
             _packs.Clicked += () => SetFocus(Focus.Results);
 
             ApplyTab();
         }
 
-        /// <summary>Source tabs, right-aligned on the title row: Encore | RhythmVerse | Packs.</summary>
-        private void BuildTabs(RectTransform root)
-        {
-            var row = DownloadMenuUi.Rect("Tabs", root);
-            row.anchorMin = new Vector2(1f, 1f);
-            row.anchorMax = new Vector2(1f, 1f);
-            row.pivot = new Vector2(1f, 1f);
-            row.anchoredPosition = new Vector2(0f, -6f);
-            row.sizeDelta = new Vector2(720f, 48f);
-
-            var layout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
-            layout.spacing = 8;
-            layout.childAlignment = TextAnchor.MiddleRight;
-            layout.childControlWidth = true;
-            layout.childControlHeight = true;
-            layout.childForceExpandWidth = false;
-            layout.childForceExpandHeight = true;
-
-            for (int i = 0; i < TabCount; i++)
-            {
-                int tab = i;
-                var button = DownloadMenuUi.Button("Tab " + i, row, DownloadMenuUi.ChipColor, 22,
-                    () => Guard(() => SelectTab(tab)), out var label);
-                DownloadMenuUi.Layout(button, preferredWidth: 220);
-                label.text = i < _sources.Length ? _sources[i].Name : Localize.Key(KEY + "Packs.Tab");
-                _tabButtons.Add((button, label));
-            }
-        }
+        private static string TabId(int tab) => "tab" + tab;
 
         private void BuildSearchRow(RectTransform root)
         {
-            var row = DownloadMenuUi.Rect("Search Row", root).TopStrip(72, 56);
-            var layout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
-            layout.spacing = 12;
-            layout.childControlWidth = true;
-            layout.childControlHeight = true;
-            layout.childForceExpandWidth = false;
-            layout.childForceExpandHeight = true;
+            var row = QolLayout.Rect("Search Row", root).TopStrip(10, 64, 24, 24);
+            var layout = QolLayout.Row(row, 12);
+            layout.childForceExpandHeight = false;
+            layout.childAlignment = TextAnchor.MiddleLeft;
 
-            _searchInput = DownloadMenuUi.InputField("Search Field", row, 26, Localize.Key(KEY + "SearchPlaceholder"));
-            DownloadMenuUi.Layout(_searchInput, flexibleWidth: 1);
+            _searchInput = QolInput.Create("Search Field", row, Localize.Key(KEY + "SearchPlaceholder"));
+            QolLayout.Layout(_searchInput, preferredHeight: 64, flexibleWidth: 1);
             _searchInput.onSubmit.AddListener(_ => SubmitSearch());
             // The packs list filters as you type (locally, no requests)
             _searchInput.onValueChanged.AddListener(text =>
@@ -792,22 +749,16 @@ namespace YARG.Menu.Downloads
                 if (OnPacksTab) _packs.SetFilter(text);
             });
 
-            var button = DownloadMenuUi.Button("Search Button", row, MenuData.Colors.BrightButton, 24, SubmitSearch,
-                out var label);
+            var button = QolButton.Create("Search Button", row, QolColors.ButtonSecondary, SubmitSearch, out var label);
             label.text = Localize.Key(KEY + "Search");
-            DownloadMenuUi.Layout(button, preferredWidth: 200);
+            QolLayout.Layout(button, preferredHeight: 50, preferredWidth: 200);
         }
 
         private void BuildFilterRow(RectTransform root)
         {
-            var row = DownloadMenuUi.Rect("Filter Row", root).TopStrip(140, 46);
+            var row = QolLayout.Rect("Filter Row", root).TopStrip(86, 46, 24, 24);
             _filterRow = row.gameObject;
-            var layout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
-            layout.spacing = 10;
-            layout.childControlWidth = true;
-            layout.childControlHeight = true;
-            layout.childForceExpandWidth = false;
-            layout.childForceExpandHeight = true;
+            QolLayout.Row(row, 10);
 
             _filterGroup = row.gameObject.AddComponent<NavigationGroup>();
             _filterGroup.SelectionChanged += OnFilterSelectionChanged;
@@ -822,19 +773,8 @@ namespace YARG.Menu.Downloads
 
         private void AddChip(RectTransform row, float width, Action<int> adjust)
         {
-            var background = DownloadMenuUi.Panel("Filter", row, DownloadMenuUi.ChipColor, true);
-            DownloadMenuUi.Layout(background, preferredWidth: width);
-
-            var selected = DownloadMenuUi.Panel("Selected", background.transform, DownloadMenuUi.SelectedColor);
-            selected.rectTransform.Fill();
-            selected.gameObject.SetActive(false);
-
-            var label = DownloadMenuUi.Text("Label", background.transform, 21, MenuData.Colors.BrightText,
-                TextAlignmentOptions.Center, DownloadMenuUi.SemiBold);
-            label.rectTransform.Fill(10, 0, 10, 0);
-
-            var item = background.gameObject.AddComponent<DownloadNavItem>();
-            item.SetSelectedVisual(selected.gameObject);
+            var item = QolButton.CreateChip("Filter", row, out var label, CHIP_FONT_SIZE);
+            QolLayout.Layout(item, preferredWidth: width);
             item.ConfirmOnClick = true;
             item.Confirmed = () => adjust(1);
             item.Adjusted = adjust;
@@ -843,83 +783,69 @@ namespace YARG.Menu.Downloads
             _chipLabels.Add(label);
         }
 
-        private void BuildResults(RectTransform body)
+        private void BuildResults(RectTransform left)
         {
-            var left = DownloadMenuUi.Rect("Results", body);
-            left.anchorMin = new Vector2(0f, 0f);
-            left.anchorMax = new Vector2(0.6f, 1f);
-            left.offsetMin = Vector2.zero;
-            left.offsetMax = new Vector2(-10f, 0f);
+            _resultsStatus = QolText.Create("Status", left, QolTextStyle.Caption);
+            _resultsStatus.rectTransform.TopStrip(0, 40, 24, 24);
 
-            _resultsStatus = DownloadMenuUi.Text("Status", left, 21, DownloadMenuUi.DimText);
-            _resultsStatus.rectTransform.TopStrip(0, 34, 6, 6);
-
-            var panel = DownloadMenuUi.Panel("List", left, DownloadMenuUi.PanelColor);
-            panel.rectTransform.Fill(0, 40, 0, 0);
-
-            _resultsScroll = DownloadMenuUi.ScrollView("Scroll", panel.transform, out _resultsContent);
-            ((RectTransform) _resultsScroll.transform).Fill(6, 6, 6, 6);
-
-            _resultsGroup = _resultsScroll.gameObject.AddComponent<NavigationGroup>();
-            _resultsGroup.SelectionChanged += OnResultSelectionChanged;
+            var listRect = QolLayout.Rect("List", left).Fill(0, 40, 0, 0);
+            _results = QolList.Create("Scroll", listRect);
+            _resultsScroll = _results.Scroll;
+            _resultsContent = _results.Content;
+            _resultsGroup = _results.Group;
+            _results.SelectionChanged += OnResultSelectionChanged;
         }
 
-        private void BuildDetails(RectTransform body)
+        private void BuildDetails(RectTransform right)
         {
-            var colors = MenuData.Colors;
-
-            var right = DownloadMenuUi.Panel("Details", body, DownloadMenuUi.PanelColor).rectTransform;
-            right.anchorMin = new Vector2(0.6f, 0f);
-            right.anchorMax = new Vector2(1f, 1f);
-            right.offsetMin = new Vector2(10f, 0f);
-            right.offsetMax = Vector2.zero;
-
             // Album art, or a placeholder
-            var artFrame = DownloadMenuUi.Panel("Art Frame", right, new Color(1f, 1f, 1f, 0.06f));
-            artFrame.rectTransform.TopLeft(20, 20, 200, 200);
+            var artFrame = QolLayout.Rect("Art Frame", right).TopLeft(25, 20, 180, 180);
+            var frameImage = artFrame.gameObject.AddComponent<Image>();
+            frameImage.color = QolColors.Faint(0.06f);
+            frameImage.raycastTarget = false;
 
-            _artPlaceholder = DownloadMenuUi.Rect("Placeholder", artFrame.transform).Fill().gameObject;
-            _artPlaceholderText = DownloadMenuUi.Text("Text", _artPlaceholder.transform, 18, DownloadMenuUi.DimText,
-                TextAlignmentOptions.Center);
+            _artPlaceholder = QolLayout.Rect("Placeholder", artFrame).Fill().gameObject;
+            _artPlaceholderText = QolText.Create("Text", _artPlaceholder.transform, QolTextStyle.Caption,
+                TextAlignmentOptions.Center, 18);
             _artPlaceholderText.rectTransform.Fill(10, 10, 10, 10);
             _artPlaceholderText.textWrappingMode = TextWrappingModes.Normal;
 
-            var artRect = DownloadMenuUi.Rect("Art", artFrame.transform).Fill();
+            var artRect = QolLayout.Rect("Art", artFrame).Fill();
             _art = artRect.gameObject.AddComponent<RawImage>();
             _art.raycastTarget = false;
             _art.enabled = false;
 
             // Song info, right of the art
-            _info = DownloadMenuUi.Text("Info", right, 21, colors.BrightText, TextAlignmentOptions.TopLeft);
-            _info.rectTransform.TopStrip(16, 214, 240, 20);
+            _info = QolText.Create("Info", right, QolTextStyle.Body, TextAlignmentOptions.TopLeft, 21);
+            _info.rectTransform.TopStrip(16, 194, 225, 25);
             _info.textWrappingMode = TextWrappingModes.Normal;
 
             // Per-part difficulty
-            _parts = DownloadMenuUi.Text("Parts", right, 19, colors.BrightText, TextAlignmentOptions.TopLeft);
-            _parts.rectTransform.TopStrip(240, 132, 20, 20);
+            _parts = QolText.Create("Parts", right, QolTextStyle.Body, TextAlignmentOptions.TopLeft, 19);
+            _parts.rectTransform.TopStrip(210, 130, 25, 25);
             _parts.textWrappingMode = TextWrappingModes.Normal;
 
             // Destination folder, right above the download button so it's a deliberate choice
-            _folderLabel = DownloadMenuUi.Text("Folder", right, 19, colors.BrightText);
-            _folderLabel.rectTransform.TopStrip(380, 48, 20, 230);
+            _folderLabel = QolText.Create("Folder", right, QolTextStyle.Body, size: 19);
+            _folderLabel.rectTransform.TopStrip(345, 48, 25, 235);
             _folderLabel.textWrappingMode = TextWrappingModes.Normal;
 
-            var changeFolder = DownloadMenuUi.Button("Change Folder", right, colors.BrightButton, 20,
-                () => Guard(() => ShowFolderPicker()), out var changeLabel);
-            ((RectTransform) changeFolder.transform).TopRight(20, 384, 200, 40);
+            var changeFolder = QolButton.Create("Change Folder", right, QolColors.ButtonSecondary,
+                () => Guard(() => ShowFolderPicker()), out var changeLabel, 18);
+            ((RectTransform) changeFolder.transform).TopRight(25, 349, 200, 40);
             changeLabel.text = Localize.Key(KEY + "ChangeFolder");
 
-            _downloadButton = DownloadMenuUi.Button("Download", right, colors.ConfirmButton, 26,
+            _downloadButton = QolButton.Create("Download", right, QolColors.ButtonPrimary,
                 () => Guard(OnDownloadButton), out _downloadLabel);
-            ((RectTransform) _downloadButton.transform).TopLeft(20, 438, 250, 56);
+            ((RectTransform) _downloadButton.transform).TopLeft(25, 400, 250, 56);
 
             // Hosts the game can't download from (and any chart's page), in the system browser
-            _browserButton = DownloadMenuUi.Button("Open in Browser", right, colors.BrightButton, 20,
-                () => Guard(OnBrowserButton), out _browserLabel);
-            ((RectTransform) _browserButton.transform).TopLeft(280, 438, 200, 56);
+            _browserButton = QolButton.Create("Open in Browser", right, QolColors.ButtonSecondary,
+                () => Guard(OnBrowserButton), out _browserLabel, 18);
+            ((RectTransform) _browserButton.transform).TopLeft(285, 400, 200, 56);
 
-            _downloadState = DownloadMenuUi.Text("Download State", right, 17, DownloadMenuUi.DimText);
-            _downloadState.rectTransform.TopStrip(434, 64, 494, 16);
+            _downloadState = QolText.Create("Download State", right, QolTextStyle.Caption, size: 17);
+            _downloadState.rectTransform.TopStrip(396, 64, 500, 16);
             _downloadState.textWrappingMode = TextWrappingModes.Normal;
 
             BuildQueue(right);
@@ -927,29 +853,29 @@ namespace YARG.Menu.Downloads
 
         private void BuildQueue(RectTransform right)
         {
-            var queue = DownloadMenuUi.Panel("Queue", right, new Color(1f, 1f, 1f, 0.05f)).rectTransform;
+            // The stock sidebar's dark header strip, as the queue's box
+            var queue = QolPanel.Strip("Queue", right);
             queue.anchorMin = new Vector2(0f, 0f);
             queue.anchorMax = new Vector2(1f, 0f);
             queue.pivot = new Vector2(0.5f, 0f);
             queue.offsetMin = new Vector2(20f, 20f);
             queue.offsetMax = new Vector2(-20f, 20f + 200f);
 
-            _queueTitle = DownloadMenuUi.Text("Title", queue, 21, MenuData.Colors.BrightText,
-                TextAlignmentOptions.MidlineLeft, DownloadMenuUi.SemiBold);
+            _queueTitle = QolText.Create("Title", queue, QolTextStyle.PanelTitle, size: 21);
             _queueTitle.rectTransform.TopStrip(6, 30, 12, 12);
 
             for (int i = 0; i < QUEUE_SLOTS; i++)
             {
-                var slotRect = DownloadMenuUi.Rect("Slot " + i, queue).TopStrip(40 + i * 31, 29, 12, 12);
+                var slotRect = QolLayout.Rect("Slot " + i, queue).TopStrip(40 + i * 31, 29, 12, 12);
 
-                var text = DownloadMenuUi.Text("Text", slotRect, 18, MenuData.Colors.BrightText);
+                var text = QolText.Create("Text", slotRect, QolTextStyle.Body, size: 18);
                 text.rectTransform.Fill(0, 0, 44, 0);
 
                 var slot = new QueueSlot { Text = text };
-                slot.Cancel = DownloadMenuUi.Button("Cancel", slotRect, MenuData.Colors.CancelButton, 16, () =>
+                slot.Cancel = QolButton.Create("Cancel", slotRect, QolColors.ButtonCancel, () =>
                 {
                     if (slot.Job != null) _queue.Cancel(slot.Job);
-                }, out var x);
+                }, out var x, 16);
                 x.text = "X";
                 ((RectTransform) slot.Cancel.transform).TopRight(0, 1, 36, 27);
 
@@ -959,58 +885,43 @@ namespace YARG.Menu.Downloads
 
         private RowView CreateRow(RemoteChart chart)
         {
-            // Inactive while the navigatable is set up (its Awake needs the selected visual)
-            var rect = DownloadMenuUi.Rect("Row", _resultsContent);
-            rect.gameObject.SetActive(false);
+            // A stock row shell (border, selection highlight), built inactive until it is committed
+            var shell = _results.AddCustomRow(ROW_HEIGHT, true);
+            var rect = shell.Rect;
 
-            var background = rect.gameObject.AddComponent<Image>();
-            background.color = _rows.Count % 2 == 0 ? DownloadMenuUi.RowColor : DownloadMenuUi.RowAltColor;
-            DownloadMenuUi.Layout(background, preferredHeight: 70);
-
-            var progress = DownloadMenuUi.Panel("Progress", rect, WithAlpha(MenuData.Colors.ConfirmButton, 0.3f));
-            var progressRect = progress.rectTransform;
+            var progressRect = QolLayout.Rect("Progress", rect);
+            var progress = progressRect.gameObject.AddComponent<Image>();
+            progress.color = QolColors.WithAlpha(QolColors.Positive, 0.3f);
+            progress.raycastTarget = false;
             progressRect.anchorMin = Vector2.zero;
             progressRect.anchorMax = new Vector2(0f, 1f);
             progressRect.offsetMin = Vector2.zero;
             progressRect.offsetMax = Vector2.zero;
 
-            var selected = DownloadMenuUi.Panel("Selected", rect, DownloadMenuUi.SelectedColor);
-            selected.rectTransform.Fill();
-            selected.gameObject.SetActive(false);
-
             var row = new RowView { Chart = chart, Rect = rect, Progress = progressRect };
 
-            row.Title = DownloadMenuUi.Text("Title", rect, 25, MenuData.Colors.BrightText);
-            row.Title.rectTransform.Fill(16, 6, 330, 36);
+            row.Title = QolText.Create("Title", rect, QolTextStyle.Row, size: 25);
+            row.Title.rectTransform.Fill(24, 6, 330, 36);
 
-            row.Sub = DownloadMenuUi.Text("Sub", rect, 19, DownloadMenuUi.DimText);
-            row.Sub.rectTransform.Fill(16, 38, 330, 6);
+            row.Sub = QolText.Create("Sub", rect, QolTextStyle.Caption, size: 19);
+            row.Sub.rectTransform.Fill(24, 38, 330, 6);
 
-            row.Status = DownloadMenuUi.Text("Status", rect, 20, MenuData.Colors.BrightText,
-                TextAlignmentOptions.MidlineRight, DownloadMenuUi.SemiBold);
-            row.Status.rectTransform.TopRight(150, 0, 170, 70);
+            row.Status = QolText.Create("Status", rect, QolTextStyle.Row, TextAlignmentOptions.MidlineRight, 20);
+            row.Status.rectTransform.TopRight(150, 0, 170, ROW_HEIGHT);
 
-            row.Action = DownloadMenuUi.Button("Action", rect, MenuData.Colors.ConfirmButton, 19,
-                () => Guard(() => OnRowAction(row)), out row.ActionLabel);
+            row.Action = QolButton.Create("Action", rect, QolColors.ButtonPrimary,
+                () => Guard(() => OnRowAction(row)), out row.ActionLabel, 17);
             ((RectTransform) row.Action.transform).TopRight(12, 14, 128, 42);
 
-            row.Item = rect.gameObject.AddComponent<DownloadNavItem>();
-            row.Item.SetSelectedVisual(selected.gameObject);
+            row.Item = shell.Item;
             row.Item.ConfirmOnClick = false;
             row.Item.Confirmed = () => Guard(DownloadSelected);
             row.Item.SelectedChanged = _ => UpdateRow(row);
 
-            rect.gameObject.SetActive(true);
-            _resultsGroup.AddNavigatable(row.Item);
+            _results.Commit(shell);
 
             UpdateRow(row);
             return row;
-        }
-
-        private static Color WithAlpha(Color color, float alpha)
-        {
-            color.a = alpha;
-            return color;
         }
 
         #endregion
@@ -1068,7 +979,7 @@ namespace YARG.Menu.Downloads
 
         private void AdjustFilter(int direction)
         {
-            if (_filterGroup.SelectedBehaviour is DownloadNavItem item)
+            if (_filterGroup.SelectedBehaviour is QolNavItem item)
             {
                 item.Adjust(direction);
             }
@@ -1262,12 +1173,7 @@ namespace YARG.Menu.Downloads
         private void ClearResults()
         {
             _searching = false;
-            _resultsGroup.ClearNavigatables();
-            foreach (var row in _rows)
-            {
-                Destroy(row.Rect.gameObject);
-            }
-
+            _results.Clear();
             _rows.Clear();
             _rowsById.Clear();
             _resultsScroll.verticalNormalizedPosition = 1f;
@@ -1409,7 +1315,7 @@ namespace YARG.Menu.Downloads
             if (action != null)
             {
                 row.ActionLabel.text = action;
-                DownloadMenuUi.SetButtonColor(row.Action, row.ActionLabel,
+                QolButton.SetColor(row.Action, row.ActionLabel,
                     cancelAction ? MenuData.Colors.CancelButton : MenuData.Colors.ConfirmButton);
             }
         }
@@ -1611,7 +1517,7 @@ namespace YARG.Menu.Downloads
             }
 
             _downloadLabel.text = label;
-            DownloadMenuUi.SetButtonColor(_downloadButton, _downloadLabel, color);
+            QolButton.SetColor(_downloadButton, _downloadLabel, color);
             _downloadState.text = state;
         }
 

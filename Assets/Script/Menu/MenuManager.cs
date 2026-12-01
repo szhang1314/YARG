@@ -21,6 +21,7 @@ namespace YARG.Menu
             Downloads,
             Profiles,
             Improvement,
+            PracticeHub,
         }
 
         /// <summary>
@@ -166,6 +167,21 @@ namespace YARG.Menu
             {
                 main.gameObject.SetActive(true);
             }
+        }
+
+        /// <summary>
+        /// Replaces the top menu with <paramref name="menu"/> without showing the one below in between (QoL: the
+        /// Players screen's Profiles | Controls tabs, which are two menus). Back from the new menu returns to
+        /// whatever was below the replaced one.
+        /// </summary>
+        public MenuObject SwapTopMenu(Menu menu)
+        {
+            if (_openMenus.Count > 1 && _openMenus.TryPop(out var top) && _menus.TryGetValue(top, out var topMenu))
+            {
+                topMenu.gameObject.SetActive(false);
+            }
+
+            return PushMenu(menu);
         }
 
         // Disables the current menu without popping it from the stack

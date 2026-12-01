@@ -11,6 +11,7 @@ using YARG.Core.Logging;
 using YARG.Input;
 using YARG.Localization;
 using YARG.Menu.Navigation;
+using YARG.Menu.QolKit;
 using YARG.Player;
 
 namespace YARG.Menu.PitchPractice
@@ -54,8 +55,10 @@ namespace YARG.Menu.PitchPractice
         /// <summary>Each mic frame covers one engine update, exactly as the engine credits it.</summary>
         private const float FRAME_SECONDS = 1f / MicDevice.UPDATES_PER_SECOND;
 
-        private static readonly Color SelectedColor = new(1f, 0.83f, 0.23f, 1f);
-        private static readonly Color DimTextColor = new(1f, 1f, 1f, 0.6f);
+        // Menu palette (skinned): selection = the navigation yellow, secondary text = dim
+        private static Color SelectedColor => QolColors.Highlight;
+        private static Color DimTextColor => QolColors.Dim;
+        private static Color TextColor => QolColors.Text;
 
         private static PitchPracticeMenu _instance;
 
@@ -73,6 +76,9 @@ namespace YARG.Menu.PitchPractice
         public static bool IsOpen => _instance != null;
 
         private RectTransform _canvasRoot;
+        private QolHeader _header;
+        /// <summary>What Red does on the current screen (the header's back button does the same).</summary>
+        private Action _back;
         private RectTransform _screen;
         private State _state;
         private bool _schemePushed;
@@ -152,23 +158,15 @@ namespace YARG.Menu.PitchPractice
             // Hide the menu below (this also pops its navigation scheme), like a pushed menu would
             MenuManager.Instance.DisableCurrentMenu();
 
-            var go = new GameObject("Pitch Practice", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler),
-                typeof(GraphicRaycaster));
-            go.transform.SetParent(MenuManager.Instance.transform, false);
-
-            // Same canvas setup as the menus (MainMenu.prefab): overlay, scaled to 1920 wide. The help bar's
-            // canvas (persistent scene) sorts above this one, so its buttons stay visible.
-            var canvas = go.GetComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 1;
-
-            var scaler = go.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0f;
-
-            var menu = go.AddComponent<PitchPracticeMenu>();
-            menu._canvasRoot = (RectTransform) go.transform;
+            // A kit screen (stock canvas and scaler, stock header; the persistent help bar sorts above it).
+            // Not a MenuObject: it overlays the disabled menu below and closes itself.
+            var screen = QolScreen.Create("Pitch Practice", null);
+            var menu = screen.gameObject.AddComponent<PitchPracticeMenu>();
+            menu._canvasRoot = screen.Body;
+            menu._header = screen.Header;
+            menu._header.SetTitle(Localize.Key(KEY + "Title"));
+            menu._header.Back = () => menu._back?.Invoke();
+            screen.gameObject.SetActive(true);
             _instance = menu;
         }
 
@@ -234,13 +232,12 @@ namespace YARG.Menu.PitchPractice
             _screen = PitchPracticeLane.NewRect(name, _canvasRoot);
             PitchPracticeLane.Stretch(_screen);
 
-            var background = PitchPracticeLane.AddImage("Background", _screen, new Color(0.02f, 0.02f, 0.04f, 0.94f),
-                stretch: true);
-            background.raycastTarget = true;
-
-            var title = AddText(_screen, Localize.Key(KEY + "Title"), 56f, Color.white,
-                TextAlignmentOptions.Center, FontStyles.Bold);
-            Anchor(title.rectTransform, 0f, 0.88f, 1f, 0.97f);
+            // The stock list panel art behind the content (the title is in the stock header above)
+            var background = QolPanel.ListBackground("Background", _screen);
+            background.SetAsFirstSibling();
+            var blocker = background.gameObject.AddComponent<Image>();
+            blocker.color = Color.clear;
+            blocker.raycastTarget = true;
         }
 
         #endregion
@@ -273,11 +270,12 @@ namespace YARG.Menu.PitchPractice
 
             _setupMessage = AddText(_screen, string.Empty, 26f, DimTextColor, TextAlignmentOptions.Top);
             _setupMessage.textWrappingMode = TextWrappingModes.Normal;
-            Anchor(_setupMessage.rectTransform, 0.2f, 0.1f, 0.8f, 0.2f);
+            Anchor(_setupMessage.rectTransform, 0.2f, 0.02f, 0.8f, 0.16f);
 
             _selectedRow = 0;
             RefreshSetup();
 
+            _back = Close;
             SetScheme(new()
             {
                 new(MenuAction.Up, "Menu.Common.Up", ctx => MoveSelection(-1)),
@@ -395,17 +393,17 @@ namespace YARG.Menu.PitchPractice
 
             if (row.IsStart)
             {
-                row.Label = AddText(row.Rect, Localize.Key("Menu.Common.Start"), 36f, Color.white,
+                row.Label = AddText(row.Rect, Localize.Key("Menu.Common.Start"), 36f, TextColor,
                     TextAlignmentOptions.Center, FontStyles.Bold);
                 PitchPracticeLane.Stretch(row.Label.rectTransform);
                 return;
             }
 
-            row.Label = AddText(row.Rect, Localize.Key(KEY + "Rows." + row.LabelKey), 30f, Color.white,
+            row.Label = AddText(row.Rect, Localize.Key(KEY + "Rows." + row.LabelKey), 30f, TextColor,
                 TextAlignmentOptions.MidlineLeft);
             Anchor(row.Label.rectTransform, 0.03f, 0f, 0.4f, 1f);
 
-            row.ValueText = AddText(row.Rect, string.Empty, 30f, Color.white, TextAlignmentOptions.Center);
+            row.ValueText = AddText(row.Rect, string.Empty, 30f, TextColor, TextAlignmentOptions.Center);
             Anchor(row.ValueText.rectTransform, 0.45f, 0f, 0.92f, 1f);
 
             row.Arrows = new GameObject("Arrows", typeof(RectTransform));
@@ -418,7 +416,7 @@ namespace YARG.Menu.PitchPractice
 
         private void AddArrowButton(RectTransform parent, string text, float anchorX, Action onClick)
         {
-            var label = AddText(parent, text, 34f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
+            var label = AddText(parent, text, 34f, TextColor, TextAlignmentOptions.Center, FontStyles.Bold);
             Anchor(label.rectTransform, anchorX, 0f, anchorX + 0.05f, 1f);
             label.raycastTarget = true;
             var button = label.gameObject.AddComponent<Button>();
@@ -477,7 +475,7 @@ namespace YARG.Menu.PitchPractice
                 _selectedRow = 0;
             }
 
-            const float firstRowY = -250f;
+            const float firstRowY = -80f; // below the stock header (the body starts under it)
             const float rowSpacing = 66f;
 
             float y = firstRowY;
@@ -500,12 +498,12 @@ namespace YARG.Menu.PitchPractice
                 y -= rowSpacing;
 
                 bool selected = i == _selectedRow;
-                row.Highlight.color = selected ? new Color(1f, 1f, 1f, 0.08f) : new Color(1f, 1f, 1f, 0f);
-                row.Label.color = selected ? SelectedColor : Color.white;
+                row.Highlight.color = selected ? QolColors.Faint(0.08f) : Color.clear;
+                row.Label.color = selected ? SelectedColor : TextColor;
                 if (row.ValueText != null)
                 {
                     row.ValueText.text = row.Value();
-                    row.ValueText.color = selected ? SelectedColor : Color.white;
+                    row.ValueText.color = selected ? SelectedColor : TextColor;
                 }
             }
 
@@ -567,6 +565,7 @@ namespace YARG.Menu.PitchPractice
             _mic = new MicInputContext(_player.Bindings.Microphone, null);
             _mic.Start();
 
+            _back = ShowSummary;
             SetScheme(new()
             {
                 new(MenuAction.Yellow, KEY + "Actions.ReplayTone", ReplayTone),
@@ -592,19 +591,19 @@ namespace YARG.Menu.PitchPractice
             _noteCounterText = AddText(info, string.Empty, 32f, DimTextColor, TextAlignmentOptions.Center);
             Anchor(_noteCounterText.rectTransform, 0f, 0.9f, 1f, 1f);
 
-            _targetText = AddText(info, string.Empty, 110f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
+            _targetText = AddText(info, string.Empty, 110f, TextColor, TextAlignmentOptions.Center, FontStyles.Bold);
             Anchor(_targetText.rectTransform, 0f, 0.7f, 1f, 0.9f);
 
-            _statusText = AddText(info, string.Empty, 38f, Color.white, TextAlignmentOptions.Center);
+            _statusText = AddText(info, string.Empty, 38f, TextColor, TextAlignmentOptions.Center);
             Anchor(_statusText.rectTransform, 0f, 0.62f, 1f, 0.7f);
 
-            _centsText = AddText(info, string.Empty, 90f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
+            _centsText = AddText(info, string.Empty, 90f, TextColor, TextAlignmentOptions.Center, FontStyles.Bold);
             Anchor(_centsText.rectTransform, 0f, 0.44f, 1f, 0.62f);
 
-            _zoneText = AddText(info, string.Empty, 36f, Color.white, TextAlignmentOptions.Center);
+            _zoneText = AddText(info, string.Empty, 36f, TextColor, TextAlignmentOptions.Center);
             Anchor(_zoneText.rectTransform, 0f, 0.36f, 1f, 0.44f);
 
-            var holdBack = PitchPracticeLane.AddImage("Hold Bar", info, new Color(1f, 1f, 1f, 0.12f));
+            var holdBack = PitchPracticeLane.AddImage("Hold Bar", info, QolColors.Faint());
             Anchor(holdBack.rectTransform, 0.1f, 0.27f, 0.9f, 0.31f);
             var fill = PitchPracticeLane.AddImage("Hold Fill", holdBack.rectTransform, PitchPracticeLane.FullColor);
             _holdFill = fill.rectTransform;
@@ -783,7 +782,7 @@ namespace YARG.Menu.PitchPractice
                 Phase.Cleared => Localize.Key(KEY + "Cleared"),
                 _             => Localize.Key(KEY + "Sing"),
             };
-            _statusText.color = _phase == Phase.Cleared ? PitchPracticeLane.FullColor : Color.white;
+            _statusText.color = _phase == Phase.Cleared ? PitchPracticeLane.FullColor : TextColor;
 
             if (live)
             {
@@ -889,10 +888,11 @@ namespace YARG.Menu.PitchPractice
             lines.Add(string.Empty);
             lines.Add($"<size=80%><alpha=#99>{string.Format(Localize.Key(KEY + "WindowInfo"), _difficulty.ToLocalizedName(), _window, _windowPerfect)}");
 
-            var text = AddText(_screen, string.Join("\n", lines), 36f, Color.white, TextAlignmentOptions.Center);
+            var text = AddText(_screen, string.Join("\n", lines), 36f, TextColor, TextAlignmentOptions.Center);
             text.textWrappingMode = TextWrappingModes.Normal;
             Anchor(text.rectTransform, 0.2f, 0.15f, 0.8f, 0.85f);
 
+            _back = ShowSetup;
             SetScheme(new()
             {
                 new(MenuAction.Green, KEY + "Actions.Again", StartSession),
@@ -921,8 +921,12 @@ namespace YARG.Menu.PitchPractice
         private static TextMeshProUGUI AddText(Transform parent, string text, float size, Color color,
             TextAlignmentOptions alignment, FontStyles style = FontStyles.Normal)
         {
-            var label = PitchPracticeLane.AddText("Text", parent, text, size, color, alignment);
+            // Kit body text (YARG's menu font); the sizes stay the screen's own
+            var label = QolText.Create("Text", parent, QolTextStyle.Body, alignment, size);
+            label.text = text;
+            label.color = color;
             label.fontStyle = style;
+            label.overflowMode = TextOverflowModes.Overflow;
             return label;
         }
 

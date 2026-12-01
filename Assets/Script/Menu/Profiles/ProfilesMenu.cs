@@ -8,9 +8,9 @@ using YARG.Core.Input;
 using YARG.Core.Song;
 using YARG.Localization;
 using YARG.Menu.Data;
-using YARG.Menu.Downloads;
 using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
+using YARG.Menu.QolKit;
 using YARG.Profiles;
 using YARG.Song;
 
@@ -37,8 +37,8 @@ namespace YARG.Menu.Profiles
         private const int RECENT_ROWS = 8;
         private const int ROLLING_WINDOW = 5;
 
-        private static readonly Color PercentColor = new(0.45f, 0.75f, 1f, 0.75f);
-        private static readonly Color AverageColor = new(1f, 0.82f, 0.3f, 1f);
+        private static Color PercentColor => QolColors.WithAlpha(QolColors.Accent, 0.75f);
+        private static Color AverageColor => QolColors.Highlight;
 
         private static ProfilesMenu _instance;
 
@@ -73,14 +73,16 @@ namespace YARG.Menu.Profiles
 
         #region Opening
 
-        /// <summary>Main menu → Profiles.</summary>
-        public static void Open()
+        /// <summary>Main menu → Players (Profiles tab). False when profiles aren't available.</summary>
+        public static bool Open(bool fromTab = false)
         {
-            if (!Prepare()) return;
+            if (!Prepare()) return false;
             _instance._openedForCreate = false;
             _instance._onCreated = null;
             _instance._page = Page.List;
-            MenuManager.Instance.PushMenu(MenuManager.Menu.Profiles);
+            if (fromTab) MenuManager.Instance.SwapTopMenu(MenuManager.Menu.Profiles);
+            else MenuManager.Instance.PushMenu(MenuManager.Menu.Profiles);
+            return true;
         }
 
         /// <summary>Straight into the create flow (Quickplay's Profile overlay). Ends on the main menu.</summary>
@@ -108,23 +110,21 @@ namespace YARG.Menu.Profiles
 
         protected override void Build()
         {
-            _sideTitle = DownloadMenuUi.Text("Side Title", Side, 30, MenuData.Colors.BrightText,
-                TextAlignmentOptions.MidlineLeft, DownloadMenuUi.Bold);
-            _sideTitle.rectTransform.TopStrip(12, 44, 20, 20);
+            _sideTitle = SideTitle;
 
             _chart = new LineChart(Side);
-            _chart.Root.Fill(10, 64, 20, 200);
+            _chart.Root.Fill(10, 16, 25, 200);
 
-            _sideText = DownloadMenuUi.Text("Side Text", Side, 23, MenuData.Colors.BrightText,
-                TextAlignmentOptions.TopLeft);
+            _sideText = QolText.Create("Side Text", Side, QolTextStyle.Body, TextAlignmentOptions.TopLeft);
             _sideText.textWrappingMode = TextWrappingModes.Normal;
             _sideText.overflowMode = TextOverflowModes.Truncate;
         }
 
         protected override void OnEnable()
         {
-            base.OnEnable();
+            // Render first: the scheme's Left/Right depend on the page's header tabs
             Render(0);
+            base.OnEnable();
         }
 
         private void OnDestroy()
@@ -160,6 +160,13 @@ namespace YARG.Menu.Profiles
             RebuildScheme();
         }
 
+        protected override bool LeftRightSwitchesTabs => _page == Page.List && !_openedForCreate;
+
+        protected override void OnTabChanged(string id)
+        {
+            if (id == PlayersTabs.CONTROLS) PlayersTabs.ShowControls(true);
+        }
+
         protected override void AddEntries(List<NavigationScheme.Entry> entries)
         {
             switch (_page)
@@ -177,16 +184,27 @@ namespace YARG.Menu.Profiles
         private void Render(int select)
         {
             ClearRows();
+            // The Players tabs (Profiles | Controls) belong to the list; the create flow and a profile's page
+            // are pages of their own
+            if (_page == Page.List && !_openedForCreate)
+            {
+                Header.SetTabs(PlayersTabs.Tabs, PlayersTabs.PROFILES);
+            }
+            else
+            {
+                Header.SetTabs(null, null);
+            }
+
             bool showChart = _page == Page.Profile;
             _chart.Root.gameObject.SetActive(showChart);
-            _sideText.rectTransform.Fill(20, showChart ? 0 : 64, 20, 12);
+            _sideText.rectTransform.Fill(25, 20, 25, 12);
             if (showChart)
             {
                 _sideText.rectTransform.anchorMin = new Vector2(0f, 0f);
                 _sideText.rectTransform.anchorMax = new Vector2(1f, 0f);
                 _sideText.rectTransform.pivot = new Vector2(0.5f, 0f);
-                _sideText.rectTransform.offsetMin = new Vector2(20f, 12f);
-                _sideText.rectTransform.offsetMax = new Vector2(-20f, 190f);
+                _sideText.rectTransform.offsetMin = new Vector2(25f, 12f);
+                _sideText.rectTransform.offsetMax = new Vector2(-25f, 190f);
             }
 
             switch (_page)
@@ -206,8 +224,7 @@ namespace YARG.Menu.Profiles
 
         private void RenderList()
         {
-            Title.text = Key("Title");
-            Subtitle.text = Key("ListSubtitle");
+            SetTitle(PlayersTabs.Title, Key("ListSubtitle"));
             Hint.text = Key("ListHint");
 
             AddRow(Key("CreateProfile"), () => StartCreate(true));
@@ -278,8 +295,7 @@ namespace YARG.Menu.Profiles
 
         private void RenderCreate()
         {
-            Title.text = Key("CreateTitle");
-            Subtitle.text = Key("CreateSubtitle");
+            SetTitle(Key("CreateTitle"), Key("CreateSubtitle"));
             Hint.text = Key("CreateHint");
 
             AddRow(KeyFormat("NameRow", string.IsNullOrWhiteSpace(_form.Name) ? Key("NameEmpty") : _form.Name),
@@ -442,10 +458,9 @@ namespace YARG.Menu.Profiles
 
         private void RenderPicker()
         {
-            Title.text = Key("PickTitle." + _tab);
-            Subtitle.text = string.IsNullOrEmpty(_search)
+            SetTitle(Key("PickTitle." + _tab), string.IsNullOrEmpty(_search)
                 ? Key("PickSubtitle")
-                : KeyFormat("PickSearching", _search);
+                : KeyFormat("PickSearching", _search));
             Hint.text = Key("PickHint");
 
             var matches = _choices
@@ -523,9 +538,8 @@ namespace YARG.Menu.Profiles
             if (_instrumentFilter.HasValue && !instruments.Contains(_instrumentFilter.Value)) _instrumentFilter = null;
             if (_genreFilter != null && !genres.Contains(_genreFilter, StringComparer.OrdinalIgnoreCase)) _genreFilter = null;
 
-            Title.text = profile.Name;
-            Subtitle.text = KeyFormat("ProfileSubtitle", ProfileStore.PickCount(_profileId), _performances.Count,
-                profile.CreatedAt.ToString("d"));
+            SetTitle(profile.Name, KeyFormat("ProfileSubtitle", ProfileStore.PickCount(_profileId),
+                _performances.Count, profile.CreatedAt.ToString("d")));
             Hint.text = Key("ProfileHint");
 
             AddRow(Cycler(Key("FilterInstrument"),
@@ -599,7 +613,7 @@ namespace YARG.Menu.Profiles
 
             if (shown.Count == 0)
             {
-                _sideText.text = Key("GraphLegend");
+                _sideText.text = GraphLegend;
                 return;
             }
 
@@ -607,8 +621,11 @@ namespace YARG.Menu.Profiles
             float recent = shown.Skip(Math.Max(0, shown.Count - ROLLING_WINDOW)).Average(p => p.Percent);
             int fcs = shown.Count(p => p.IsFc);
             _sideText.text = KeyFormat("GraphStats", shown.Count, Percent(mean), Percent(recent), fcs) + "\n" +
-                Key("GraphLegend");
+                GraphLegend;
         }
+
+        private static string GraphLegend =>
+            KeyFormat("GraphLegend", QolColors.Hex(PercentColor), QolColors.Hex(AverageColor));
 
         /// <summary>Mean of each point and up to <paramref name="window"/> − 1 before it.</summary>
         public static List<float> RollingAverage(IReadOnlyList<float> values, int window)

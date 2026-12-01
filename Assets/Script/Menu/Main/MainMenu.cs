@@ -4,7 +4,6 @@ using UnityEngine;
 using YARG.Core.Input;
 using YARG.Core.Logging;
 using YARG.Localization;
-using YARG.Menu.PitchPractice;
 using YARG.Menu.Downloads;
 using YARG.Menu.MusicLibrary;
 using YARG.Menu.Navigation;
@@ -45,14 +44,12 @@ namespace YARG.Menu.Main
                 SettingsMenu.Instance.gameObject.SetActive(true);
             }
 
-            var pitchPractice = AddClonedEntry("Practice", "Practice", "Pitch Practice",
-                "Menu.Main.Options.PitchPractice", PitchPractice);
-            // QoL profiles: practice improvement under the practice entries, Profiles after History
-            AddClonedEntry("Practice", pitchPractice != null ? "Pitch Practice" : "Practice", "Practice Improvement",
-                "Menu.Main.Options.PracticeImprovement", PracticeImprovement);
-            AddClonedEntry("Practice", "Replays", "QoL Profiles", "Menu.Main.Options.PeopleProfiles", PeopleProfiles);
+            // QoL main menu: Quickplay, Practice (hub), Players (Profiles | Controls), Download Songs, History,
+            // Settings, Exit. The stock Practice and Profiles buttons call Practice()/Profiles() below, which now
+            // open the Practice hub and the Players screen; Download Songs is a clone placed after Players.
+            AddClonedEntry("Practice", "Profiles", "Download Songs", "Menu.Main.DownloadSongs", DownloadSongs);
 
-            // After the cloned entries exist: drop Credits, make the list scroll, fit labels left of the socials
+            // After the cloned entry exists: drop Credits, make the list scroll, fit labels left of the socials
             MainMenuLayout.Apply(this);
         }
 
@@ -105,21 +102,6 @@ namespace YARG.Menu.Main
             return button;
         }
 
-        public void PeopleProfiles()
-        {
-            YARG.Menu.Profiles.ProfilesMenu.Open();
-        }
-
-        public void PracticeImprovement()
-        {
-            YARG.Menu.Profiles.ImprovementMenu.Open(null);
-        }
-
-        public void PitchPractice()
-        {
-            PitchPracticeMenu.Open();
-        }
-
         private void OnEnable()
         {
             // Set navigation scheme
@@ -153,13 +135,10 @@ namespace YARG.Menu.Main
             menu.gameObject.SetActive(true);
         }
 
+        /// <summary>QoL: the Practice hub (Song Practice, Pitch Practice, Improvement).</summary>
         public void Practice()
         {
-            var menu = MenuManager.Instance.PushMenu(MenuManager.Menu.MusicLibrary, false);
-
-            MusicLibraryMenu.LibraryMode = MusicLibraryMode.Practice;
-
-            menu.gameObject.SetActive(true);
+            PracticeHubMenu.Open();
         }
 
         public void DownloadSongs()
@@ -167,9 +146,10 @@ namespace YARG.Menu.Main
             ChartDownloadMenu.Open(ChartDownloadMenu.RefreshLibraryWithLoadingScreen);
         }
 
+        /// <summary>QoL: the Players screen (Profiles | Controls tabs; Controls is the stock profile list).</summary>
         public void Profiles()
         {
-            MenuManager.Instance.PushMenu(MenuManager.Menu.ProfileList);
+            YARG.Menu.Profiles.PlayersTabs.Open();
         }
 
         public void Replays()

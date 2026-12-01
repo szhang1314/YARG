@@ -2,13 +2,13 @@ using System;
 using UnityEngine.EventSystems;
 using YARG.Menu.Navigation;
 
-namespace YARG.Menu.Downloads
+namespace YARG.Menu.QolKit
 {
     /// <summary>
-    /// A navigatable element built in code: a result row or a filter chip of the downloads menu.
+    /// QoL kit: a navigatable element built in code (a list row, a filter chip).
     /// Green/Enter calls <see cref="Confirmed"/>; Left/Right (and right-click) call <see cref="Adjusted"/>.
     /// </summary>
-    public sealed class DownloadNavItem : NavigatableBehaviour
+    public sealed class QolNavItem : NavigatableBehaviour
     {
         public Action Confirmed;
         public Action<int> Adjusted;

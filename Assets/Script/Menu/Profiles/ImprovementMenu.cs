@@ -5,8 +5,8 @@ using TMPro;
 using UnityEngine;
 using YARG.Localization;
 using YARG.Menu.Data;
-using YARG.Menu.Downloads;
 using YARG.Menu.Persistent;
+using YARG.Menu.QolKit;
 using YARG.Profiles;
 
 namespace YARG.Menu.Profiles
@@ -30,8 +30,8 @@ namespace YARG.Menu.Profiles
         private const int ROLLING_WINDOW = 5;
         private const int WEAKEST_COUNT = 3;
 
-        private static readonly Color AttemptColor = new(0.45f, 0.75f, 1f, 0.75f);
-        private static readonly Color AverageColor = new(1f, 0.82f, 0.3f, 1f);
+        private static Color AttemptColor => QolColors.WithAlpha(QolColors.Accent, 0.75f);
+        private static Color AverageColor => QolColors.Highlight;
 
         private static ImprovementMenu _instance;
 
@@ -79,23 +79,20 @@ namespace YARG.Menu.Profiles
 
         protected override void Build()
         {
-            _sideTitle = DownloadMenuUi.Text("Side Title", Side, 30, MenuData.Colors.BrightText,
-                TextAlignmentOptions.MidlineLeft, DownloadMenuUi.Bold);
-            _sideTitle.rectTransform.TopStrip(12, 44, 20, 20);
+            _sideTitle = SideTitle;
 
             _chart = new LineChart(Side);
-            _chart.Root.Fill(10, 64, 20, 230);
+            _chart.Root.Fill(10, 16, 25, 230);
 
-            _sideText = DownloadMenuUi.Text("Side Text", Side, 23, MenuData.Colors.BrightText,
-                TextAlignmentOptions.TopLeft);
+            _sideText = QolText.Create("Side Text", Side, QolTextStyle.Body, TextAlignmentOptions.TopLeft);
             _sideText.textWrappingMode = TextWrappingModes.Normal;
             _sideText.overflowMode = TextOverflowModes.Truncate;
             var rect = _sideText.rectTransform;
             rect.anchorMin = new Vector2(0f, 0f);
             rect.anchorMax = new Vector2(1f, 0f);
             rect.pivot = new Vector2(0.5f, 0f);
-            rect.offsetMin = new Vector2(20f, 12f);
-            rect.offsetMax = new Vector2(-20f, 220f);
+            rect.offsetMin = new Vector2(25f, 12f);
+            rect.offsetMax = new Vector2(-25f, 220f);
         }
 
         protected override void OnEnable()
@@ -157,8 +154,7 @@ namespace YARG.Menu.Profiles
 
         private void RenderProfiles()
         {
-            Title.text = Key("Improvement.Title");
-            Subtitle.text = Key("Improvement.ChooseProfile");
+            SetTitle(Key("Improvement.Title"), Key("Improvement.ChooseProfile"));
             Hint.text = Key("Improvement.Hint");
             _sideTitle.text = Key("Improvement.AboutTitle");
             _sideText.text = Key("Improvement.About");
@@ -194,8 +190,7 @@ namespace YARG.Menu.Profiles
                 return;
             }
 
-            Title.text = Key("Improvement.Title");
-            Subtitle.text = KeyFormat("Improvement.ChooseSong", profile.Name);
+            SetTitle(Key("Improvement.Title"), KeyFormat("Improvement.ChooseSong", profile.Name));
             Hint.text = Key("Improvement.Hint");
             _sideTitle.text = Key("Improvement.AboutTitle");
             _sideText.text = Key("Improvement.About");
@@ -263,9 +258,9 @@ namespace YARG.Menu.Profiles
             _sections = GroupSections(_attempts, Key("Improvement.WholeRange"));
 
             var first = all[0];
-            Title.text = string.Format(Localize.Key("Menu.Profiles.SongDisplay"), first.SongName, first.SongArtist);
-            Subtitle.text = KeyFormat("Improvement.SectionsSubtitle", ProfileStore.Get(_profileId)?.Name ?? "",
-                _attempts.Count);
+            SetTitle(string.Format(Localize.Key("Menu.Profiles.SongDisplay"), first.SongName, first.SongArtist),
+                KeyFormat("Improvement.SectionsSubtitle", ProfileStore.Get(_profileId)?.Name ?? "",
+                    _attempts.Count));
             Hint.text = Key("Improvement.SectionsHint");
 
             AddRow(Cycler(Key("Improvement.Speed"),
@@ -306,7 +301,7 @@ namespace YARG.Menu.Profiles
                 i + 1, s.Label, ProfilesMenu.Percent(s.Now))));
             if (weakest.Count == 0) lines.Add(Key("Improvement.NoAttemptsAtSpeed"));
             lines.Add(string.Empty);
-            lines.Add(Key("Improvement.Legend"));
+            lines.Add(KeyFormat("Improvement.Legend", QolColors.Hex(AttemptColor), QolColors.Hex(AverageColor)));
             _sideText.text = string.Join("\n", lines);
 
             if (section == null)

@@ -297,8 +297,14 @@ namespace YARG.Menu.PitchPractice
         internal static TextMeshProUGUI AddText(string name, Transform parent, string text, float fontSize, Color color,
             TextAlignmentOptions alignment)
         {
-            var rect = NewRect(name, parent);
-            var label = rect.gameObject.AddComponent<TextMeshProUGUI>();
+            // YARG's menu font via the QoL kit (the lane keeps its own drawing and colours)
+            var label = YARG.Menu.QolKit.QolText.Create(name, parent, YARG.Menu.QolKit.QolTextStyle.Caption, alignment);
+            label.overflowMode = TextOverflowModes.Overflow;
+            var rect = label.rectTransform;
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.zero;
+            rect.pivot = Vector2.zero;
+            label.gameObject.layer = parent.gameObject.layer;
             label.text = text;
             label.fontSize = fontSize;
             label.color = color;

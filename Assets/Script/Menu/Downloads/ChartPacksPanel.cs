@@ -11,6 +11,7 @@ using YARG.Downloads;
 using YARG.Localization;
 using YARG.Menu.Data;
 using YARG.Menu.Navigation;
+using YARG.Menu.QolKit;
 
 namespace YARG.Menu.Downloads
 {
@@ -23,6 +24,7 @@ namespace YARG.Menu.Downloads
     public sealed class ChartPacksPanel : MonoBehaviour
     {
         private const string KEY = "Menu.Downloads.Packs.";
+        private const float ROW_HEIGHT = 48f;
 
         private sealed class PackRow
         {
@@ -30,7 +32,7 @@ namespace YARG.Menu.Downloads
             public PackSection Section;
             public int SectionIndex;
             public RectTransform Rect;
-            public DownloadNavItem Item;
+            public QolNavItem Item;
             /// <summary>Lower-case name + detail + section, for the filter.</summary>
             public string SearchText;
         }
@@ -53,8 +55,8 @@ namespace YARG.Menu.Downloads
         private readonly List<PackRow> _visible = new();
 
         private TextMeshProUGUI _status;
+        private QolList _list;
         private ScrollRect _scroll;
-        private RectTransform _content;
         private NavigationGroup _group;
         private TextMeshProUGUI _info;
         private Button _openButton;
@@ -65,7 +67,7 @@ namespace YARG.Menu.Downloads
 
         public static ChartPacksPanel Create(RectTransform parent)
         {
-            var root = DownloadMenuUi.Rect("Packs", parent).Fill();
+            var root = QolLayout.Rect("Packs", parent).Fill();
             var panel = root.gameObject.AddComponent<ChartPacksPanel>();
             panel.Build(root);
             return panel;
@@ -75,63 +77,34 @@ namespace YARG.Menu.Downloads
 
         private void Build(RectTransform root)
         {
-            var colors = MenuData.Colors;
+            // List on the left, details on the right: the same stock split as the search results
+            QolScreen.Split(root, out var left, out var details, QolScreen.SIDEBAR_WIDTH, false);
+            var right = details.Body;
 
-            // List on the left, like the search results
-            var left = DownloadMenuUi.Rect("List Side", root);
-            left.anchorMin = new Vector2(0f, 0f);
-            left.anchorMax = new Vector2(0.6f, 1f);
-            left.offsetMin = Vector2.zero;
-            left.offsetMax = new Vector2(-10f, 0f);
+            _status = QolText.Create("Status", left, QolTextStyle.Caption);
+            _status.rectTransform.TopStrip(0, 40, 24, 24);
 
-            _status = DownloadMenuUi.Text("Status", left, 21, DownloadMenuUi.DimText);
-            _status.rectTransform.TopStrip(0, 34, 6, 6);
+            var listRect = QolLayout.Rect("List", left).Fill(0, 40, 0, 0);
+            _list = QolList.Create("Scroll", listRect);
+            _scroll = _list.Scroll;
+            _group = _list.Group;
+            _list.SelectionChanged += OnSelectionChanged;
 
-            var list = DownloadMenuUi.Panel("List", left, DownloadMenuUi.PanelColor);
-            list.rectTransform.Fill(0, 40, 0, 0);
-
-            _scroll = DownloadMenuUi.ScrollView("Scroll", list.transform, out _content);
-            ((RectTransform) _scroll.transform).Fill(6, 6, 6, 6);
-
-            _group = _scroll.gameObject.AddComponent<NavigationGroup>();
-            _group.SelectionChanged += OnSelectionChanged;
-
-            // Details on the right
-            var right = DownloadMenuUi.Panel("Details", root, DownloadMenuUi.PanelColor).rectTransform;
-            right.anchorMin = new Vector2(0.6f, 0f);
-            right.anchorMax = new Vector2(1f, 1f);
-            right.offsetMin = new Vector2(10f, 0f);
-            right.offsetMax = Vector2.zero;
-
-            _info = DownloadMenuUi.Text("Info", right, 21, colors.BrightText, TextAlignmentOptions.TopLeft);
-            _info.rectTransform.Fill(20, 16, 20, 230);
+            _info = QolText.Create("Info", right, QolTextStyle.Body, TextAlignmentOptions.TopLeft, 21);
+            _info.rectTransform.Fill(25, 20, 25, 230);
             _info.textWrappingMode = TextWrappingModes.Normal;
 
-            _openButton = DownloadMenuUi.Button("Open", right, colors.ConfirmButton, 24, OpenSelected,
-                out _openLabel);
-            var openRect = (RectTransform) _openButton.transform;
-            openRect.anchorMin = openRect.anchorMax = new Vector2(0f, 0f);
-            openRect.pivot = new Vector2(0f, 0f);
-            openRect.anchoredPosition = new Vector2(20f, 150f);
-            openRect.sizeDelta = new Vector2(300f, 56f);
+            _openButton = QolButton.Create("Open", right, QolColors.ButtonPrimary, OpenSelected, out _openLabel);
+            ((RectTransform) _openButton.transform).BottomLeft(25, 150, 300, 56);
             _openLabel.text = Localize.Key("Menu.Downloads.OpenInBrowser");
 
-            var sheetButton = DownloadMenuUi.Button("Open Sheet", right, colors.BrightButton, 20, OpenSheet,
-                out var sheetLabel);
-            var sheetRect = (RectTransform) sheetButton.transform;
-            sheetRect.anchorMin = sheetRect.anchorMax = new Vector2(0f, 0f);
-            sheetRect.pivot = new Vector2(0f, 0f);
-            sheetRect.anchoredPosition = new Vector2(20f, 86f);
-            sheetRect.sizeDelta = new Vector2(300f, 48f);
+            var sheetButton = QolButton.Create("Open Sheet", right, QolColors.ButtonSecondary, OpenSheet,
+                out var sheetLabel, 18);
+            ((RectTransform) sheetButton.transform).BottomLeft(25, 86, 300, 48);
             sheetLabel.text = Localize.Key(KEY + "OpenSheet");
 
-            var note = DownloadMenuUi.Text("Note", right, 17, DownloadMenuUi.DimText, TextAlignmentOptions.BottomLeft);
-            var noteRect = note.rectTransform;
-            noteRect.anchorMin = new Vector2(0f, 0f);
-            noteRect.anchorMax = new Vector2(1f, 0f);
-            noteRect.pivot = new Vector2(0.5f, 0f);
-            noteRect.offsetMin = new Vector2(20f, 14f);
-            noteRect.offsetMax = new Vector2(-20f, 74f);
+            var note = QolText.Create("Note", right, QolTextStyle.Caption, TextAlignmentOptions.BottomLeft, 17);
+            note.rectTransform.BottomStrip(14, 60, 25, 25);
             note.textWrappingMode = TextWrappingModes.Normal;
             note.text = Localize.Key(KEY + "BrowseOnly");
 
@@ -141,9 +114,7 @@ namespace YARG.Menu.Downloads
 
         private void BuildRows()
         {
-            _group.ClearNavigatables();
-            foreach (var header in _headers) Destroy(header.Rect.gameObject);
-            foreach (var row in _rows) Destroy(row.Rect.gameObject);
+            _list.Clear();
             _headers.Clear();
             _rows.Clear();
             _visible.Clear();
@@ -169,31 +140,18 @@ namespace YARG.Menu.Downloads
 
         private RectTransform CreateHeader(PackSection section)
         {
-            var rect = DownloadMenuUi.Rect("Section", _content);
-            DownloadMenuUi.Layout(rect, preferredHeight: 52);
-
             string name = section.Name.Length > 0 ? section.Name : Localize.Key(KEY + "General");
-            var text = DownloadMenuUi.Text("Text", rect, 25, MenuData.Colors.BrightText,
-                TextAlignmentOptions.BottomLeft, DownloadMenuUi.Bold);
-            text.rectTransform.Fill(10, 0, 10, 6);
-            text.text = Plain(name) + "  <size=70%><alpha=#88>" + Plain(section.Tab);
-            return rect;
+            var header = _list.AddSection(Plain(name) + "  <size=70%><alpha=#88>" + Plain(section.Tab));
+            return header.Rect;
         }
 
         private PackRow CreatePackRow(PackLink pack, PackSection section, int sectionIndex)
         {
-            var rect = DownloadMenuUi.Rect("Pack", _content);
-            rect.gameObject.SetActive(false);
+            // A stock row shell; the filter adds visible rows to the navigation group
+            var shell = _list.AddCustomRow(ROW_HEIGHT, true);
+            var rect = shell.Rect;
 
-            var background = rect.gameObject.AddComponent<Image>();
-            background.color = _rows.Count % 2 == 0 ? DownloadMenuUi.RowColor : DownloadMenuUi.RowAltColor;
-            DownloadMenuUi.Layout(background, preferredHeight: 44);
-
-            var selected = DownloadMenuUi.Panel("Selected", rect, DownloadMenuUi.SelectedColor);
-            selected.rectTransform.Fill();
-            selected.gameObject.SetActive(false);
-
-            var title = DownloadMenuUi.Text("Title", rect, 21, MenuData.Colors.BrightText);
+            var title = QolText.Create("Title", rect, QolTextStyle.Row, size: 21);
             title.rectTransform.Fill(24, 0, 12, 0);
             title.text = Plain(pack.Name) +
                 (pack.Detail.Length > 0 ? "   <alpha=#99><size=85%>" + Plain(pack.Detail) : string.Empty);
@@ -205,14 +163,13 @@ namespace YARG.Menu.Downloads
                 SectionIndex = sectionIndex,
                 Rect = rect,
                 SearchText = (pack.Name + " " + pack.Detail + " " + section.Name).ToLowerInvariant(),
+                Item = shell.Item,
             };
 
-            row.Item = rect.gameObject.AddComponent<DownloadNavItem>();
-            row.Item.SetSelectedVisual(selected.gameObject);
             row.Item.ConfirmOnClick = false;
             row.Item.Confirmed = OpenSelected;
 
-            rect.gameObject.SetActive(true);
+            _list.Commit(shell, false);
             return row;
         }
 
@@ -365,11 +322,8 @@ namespace YARG.Menu.Downloads
         {
             if (selected != null)
             {
-                if (origin == SelectionOrigin.Navigation)
-                {
-                    DownloadMenuUi.ScrollTo(_scroll, (RectTransform) selected.transform);
-                }
-                else if (origin == SelectionOrigin.Mouse)
+                // Navigation scrolls the row into view in QolList
+                if (origin == SelectionOrigin.Mouse)
                 {
                     Clicked?.Invoke();
                 }
@@ -425,7 +379,7 @@ namespace YARG.Menu.Downloads
             if (_sheet == null)
             {
                 _status.text = _error != null
-                    ? "<color=#FF6B6B>" + Localize.KeyFormat(KEY + "LoadFailed", Plain(_error)) + "</color>"
+                    ? $"<color={QolColors.Hex(QolColors.Negative)}>" + Localize.KeyFormat(KEY + "LoadFailed", Plain(_error)) + "</color>"
                     : string.Empty;
                 return;
             }
@@ -438,7 +392,7 @@ namespace YARG.Menu.Downloads
 
             string date = _sheet.FetchedUtc.ToLocalTime().ToString("g", CultureInfo.CurrentCulture);
             sb.Append("  -  ").Append(_stale
-                ? "<color=#E8C547>" + Localize.KeyFormat(KEY + "StaleCopy", date) + "</color>"
+                ? $"<color={QolColors.Hex(QolColors.Highlight)}>" + Localize.KeyFormat(KEY + "StaleCopy", date) + "</color>"
                 : Localize.KeyFormat(KEY + "UpdatedAt", date));
 
             _status.text = sb.ToString();
@@ -457,7 +411,7 @@ namespace YARG.Menu.Downloads
                 // Without a list, the one useful action is opening the sheet itself
                 _openLabel.text = Localize.Key(failed ? KEY + "OpenSheet" : "Menu.Downloads.OpenInBrowser");
                 _openButton.interactable = failed;
-                DownloadMenuUi.SetButtonColor(_openButton, _openLabel,
+                QolButton.SetColor(_openButton, _openLabel,
                     failed ? MenuData.Colors.ConfirmButton : MenuData.Colors.DeactivatedButton);
                 return;
             }
@@ -480,7 +434,7 @@ namespace YARG.Menu.Downloads
 
             _openLabel.text = Localize.Key("Menu.Downloads.OpenInBrowser");
             _openButton.interactable = true;
-            DownloadMenuUi.SetButtonColor(_openButton, _openLabel, MenuData.Colors.ConfirmButton);
+            QolButton.SetColor(_openButton, _openLabel, MenuData.Colors.ConfirmButton);
         }
 
         private static string DescribeLink(string url)

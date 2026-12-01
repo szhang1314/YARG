@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-using YARG.Menu.Downloads;
+using YARG.Menu.QolKit;
 
 namespace YARG.Menu.Profiles
 {
@@ -10,6 +10,7 @@ namespace YARG.Menu.Profiles
     public sealed class LineSeries
     {
         public readonly List<float> Values = new();
+        /// <summary>Set by the caller from <see cref="QolColors"/> (skin-aware).</summary>
         public Color Color = Color.white;
         public float Width = 3f;
         public bool ShowPoints = true;
@@ -24,7 +25,8 @@ namespace YARG.Menu.Profiles
         public readonly List<LineSeries> Series = new();
         public int   PointCount;
         public int   GridLines = 4;
-        public Color GridColor = new(1f, 1f, 1f, 0.12f);
+        /// <summary>Faint main text colour (MenuData.Colors via <see cref="QolColors"/>).</summary>
+        public Color GridColor = QolColors.Faint();
 
         protected override void OnPopulateMesh(VertexHelper vh)
         {
@@ -89,9 +91,16 @@ namespace YARG.Menu.Profiles
         }
     }
 
-    /// <summary>A line chart with percentage y-axis labels, x-axis captions and an empty-state message.</summary>
+    /// <summary>
+    /// A line chart with percentage y-axis labels, x-axis captions and an empty-state message. The lines are
+    /// drawn by <see cref="LineChartGraphic"/>; labels use the QoL kit's caption style and the grid its faint
+    /// colour, so fonts and colours match the stock menus (and the menu skin).
+    /// </summary>
     public sealed class LineChart
     {
+        /// <summary>Axis labels are smaller than the stock caption so they fit beside the plot.</summary>
+        private const float LABEL_SIZE = 18f;
+
         public readonly RectTransform Root;
         private readonly LineChartGraphic _graphic;
         private readonly TextMeshProUGUI _xStart;
@@ -100,15 +109,16 @@ namespace YARG.Menu.Profiles
 
         public LineChart(Transform parent)
         {
-            Root = DownloadMenuUi.Rect("Line Chart", parent);
-            var plot = DownloadMenuUi.Rect("Plot", Root).Fill(70, 14, 14, 40);
+            Root = QolLayout.Rect("Line Chart", parent);
+            var plot = QolLayout.Rect("Plot", Root).Fill(70, 14, 14, 40);
             _graphic = plot.gameObject.AddComponent<LineChartGraphic>();
             _graphic.raycastTarget = false;
+            _graphic.GridColor = QolColors.Faint();
 
             for (int i = 0; i <= _graphic.GridLines; i++)
             {
-                var label = DownloadMenuUi.Text("Y " + i, Root, 18, DownloadMenuUi.DimText,
-                    TextAlignmentOptions.MidlineRight);
+                var label = QolText.Create("Y " + i, Root, QolTextStyle.Caption, TextAlignmentOptions.MidlineRight,
+                    LABEL_SIZE);
                 var rect = label.rectTransform;
                 float t = (float) i / _graphic.GridLines;
                 rect.anchorMin = rect.anchorMax = new Vector2(0f, 0f);
@@ -119,19 +129,19 @@ namespace YARG.Menu.Profiles
                 label.text = Mathf.RoundToInt(t * 100) + "%";
             }
 
-            _xStart = DownloadMenuUi.Text("X Start", Root, 18, DownloadMenuUi.DimText);
+            _xStart = QolText.Create("X Start", Root, QolTextStyle.Caption, size: LABEL_SIZE);
             _xStart.rectTransform.anchorMin = _xStart.rectTransform.anchorMax = Vector2.zero;
             _xStart.rectTransform.pivot = Vector2.zero;
             _xStart.rectTransform.anchoredPosition = new Vector2(70f, 4f);
             _xStart.rectTransform.sizeDelta = new Vector2(400f, 30f);
 
-            _xEnd = DownloadMenuUi.Text("X End", Root, 18, DownloadMenuUi.DimText, TextAlignmentOptions.MidlineRight);
+            _xEnd = QolText.Create("X End", Root, QolTextStyle.Caption, TextAlignmentOptions.MidlineRight, LABEL_SIZE);
             _xEnd.rectTransform.anchorMin = _xEnd.rectTransform.anchorMax = new Vector2(1f, 0f);
             _xEnd.rectTransform.pivot = new Vector2(1f, 0f);
             _xEnd.rectTransform.anchoredPosition = new Vector2(-14f, 4f);
             _xEnd.rectTransform.sizeDelta = new Vector2(400f, 30f);
 
-            _empty = DownloadMenuUi.Text("Empty", plot, 24, DownloadMenuUi.DimText, TextAlignmentOptions.Center);
+            _empty = QolText.Create("Empty", plot, QolTextStyle.Caption, TextAlignmentOptions.Center);
             _empty.rectTransform.Fill();
         }
 

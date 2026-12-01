@@ -273,8 +273,8 @@
             "Done": "Done",
             "WhosPlaying": "Who's Playing",
             "WhosPlayingNone": "No Profile",
-            "WarningPlayerNoInputDevice" : "This player has no input device assigned! Assign one from the Controls menu.",
-            "WarningVocalistNoMicrophone" : "This vocalist has no microphone assigned! Assign one from the Controls menu."
+            "WarningPlayerNoInputDevice" : "This player has no input device assigned! Assign one in Players → Controls.",
+            "WarningVocalistNoMicrophone" : "This vocalist has no microphone assigned! Assign one in Players → Controls."
         },
         "History": {
             "Name": "History",
@@ -296,10 +296,7 @@
             "Options": {
                 "Quickplay": "Quickplay",
                 "Practice": "Practice",
-                "PitchPractice": "Pitch Practice",
-                "PracticeImprovement": "Practice Improvement",
-                "PeopleProfiles": "Profiles",
-                "Profiles": "Controls",
+                "Profiles": "Players",
                 "History": "History",
                 "Settings": "Settings",
                 "Credits": "Credits",
@@ -307,6 +304,23 @@
             },
             "GoToCurrentlyPlaying": "Go To Currently Playing",
             "DownloadSongs": "Download Songs"
+        },
+        "PracticeHub": {
+            "Title": "Practice",
+            "Subtitle": "Choose how to practice",
+            "Hint": "Back returns to the main menu.",
+            "SongPractice": "Song Practice",
+            "SongPracticeAbout": "Practice a song from your library: pick a section, slow it down, and loop it until it sticks.\n\nThis is YARG's practice mode.",
+            "PitchPractice": "Pitch Practice",
+            "PitchPracticeAbout": "Sing along with target notes and see how close your pitch is, live, on a vocal lane.\n\nNeeds a control with a microphone (Players → Controls).",
+            "Improvement": "Improvement",
+            "ImprovementAbout": "See how your practiced sections improve over your attempts: each section's hit % from your first tries to now, and the weakest sections to work on.\n\nChoose a profile, then a song."
+        },
+        "Players": {
+            "Title": "Players",
+            "Profiles": "Profiles",
+            "Controls": "Controls",
+            "ControlsSubtitle": "Controllers, microphones and their settings"
         },
         "Downloads": {
             "Title": "Download Songs",
@@ -483,7 +497,7 @@
                 "ReferenceTone": "Reference Tone"
             },
             "NoSinger": "None",
-            "NoMicrophone": "No active control has a microphone. Add a control and bind a microphone in Controls, then come back.",
+            "NoMicrophone": "No active control has a microphone. Add a control and bind a microphone in Players → Controls, then come back.",
             "DifficultyWindow": "{0}  <size=70%><alpha=#99>(band ±{1:0.00}, full ±{2:0.00} st)",
             "Seconds": "{0:0.0} s",
             "Exercises": {
@@ -625,7 +639,7 @@
                 }
             },
             "Back": "BACK",
-            "NoPlayersConnected": "No players connected! Go to the Controls menu to connect a player.",
+            "NoPlayersConnected": "No players connected! Go to Players → Controls to connect a player.",
             "Play": "Play Song",
             "PlayHoldAddToSet": "<align=left>Play Song<br><size=67%>(Hold) Add To Setlist</size></align>",
             "AddHoldStartSet": "<align=left>Add to Setlist<br><size=67%>(Hold) Start The Set</size></align>",
@@ -787,12 +801,12 @@
             "All": "All",
             "Cycler": "{0}:  < {1} >",
             "SongDisplay": "{0} — {1}",
-            "ListSubtitle": "A profile is a person: their picks shape their recommendations, their plays fill their graph.",
+            "ListSubtitle": "The people who play: picks, plays and progress",
             "ListHint": "Choose a profile to see its page. Yellow renames, Blue deletes.",
             "ListDetail": "{0} picks · {1} plays",
             "CreateProfile": "+ Create Profile",
             "AboutTitle": "Profiles and Controls",
-            "About": "Controls are the controllers and settings players connect with. Profiles are the people.\n\nIn Quickplay, open Profile (Select) to choose the current profile: songs you start there are its picks, and its Recommended / Played / Not Played views use only those picks, never another player's.\n\nIn Difficulty Select, set \"Who's Playing\" for each player: everyone with a profile gets their accuracy recorded.",
+            "About": "Players has two tabs (Left/Right). Controls are the controllers and settings players connect with. Profiles are the people.\n\nIn Quickplay, open Profile (Select) to choose the current profile: songs you start there are its picks, and its Recommended / Played / Not Played views use only those picks, never another player's.\n\nIn Difficulty Select, set \"Who's Playing\" for each player: everyone with a profile gets their accuracy recorded.",
             "RenameTitle": "Rename {0}",
             "DeleteTitle": "Delete {0}?",
             "DeleteMessage": "{0}'s picks, plays and practice history are deleted. Scores and controls are kept.",
@@ -858,7 +872,7 @@
             "GraphTitle": "Accuracy Over Time",
             "GraphEmpty": "No plays match these filters.",
             "GraphStats": "{0} plays · average {1} · last 5: {2} · {3} FCs",
-            "GraphLegend": "<color=#73BFFF>■</color> each play   <color=#FFD14D>■</color> rolling average (last 5)",
+            "GraphLegend": "<color={0}>■</color> each play   <color={1}>■</color> rolling average (last 5)",
             "Improvement": {
                 "Title": "Practice Improvement",
                 "ChooseProfile": "Choose a profile.",
@@ -879,7 +893,7 @@
                 "SectionLine": "{0}: {1} → {2} over {3} tries",
                 "Weakest": "WEAKEST SECTIONS (LAST 3 TRIES)",
                 "WeakLine": "{0}. {1} — {2}",
-                "Legend": "<color=#73BFFF>■</color> each try   <color=#FFD14D>■</color> rolling average (last 5)",
+                "Legend": "<color={0}>■</color> each try   <color={1}>■</color> rolling average (last 5)",
                 "FirstTry": "First try",
                 "TryN": "Try {0}"
             }
