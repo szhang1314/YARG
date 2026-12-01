@@ -23,6 +23,7 @@ using YARG.Player;
 using YARG.Scores;
 using YARG.Settings.Metadata;
 using YARG.Settings.Types;
+using YARG.Skins;
 using YARG.Song;
 using YARG.Venue;
 using YARG.Venue.Characters;
@@ -75,6 +76,9 @@ namespace YARG.Settings
             /// Empty: &lt;persistent data&gt;/recommendations/similarity.json. Edit settings.json to set it.
             /// </summary>
             public string RecommendationsDataPath = null;
+
+            /// <summary>Last global background shown (Global Background Mode: Sequential continues after it).</summary>
+            public string LastGlobalBackground = null;
 
             public SortAttribute LibrarySort = SortAttribute.Name;
             public SortAttribute PreviousLibrarySort = SortAttribute.Name;
@@ -131,6 +135,16 @@ namespace YARG.Settings
             public ToggleSetting DisableGlobalBackgrounds  { get; } = new(false);
             public ToggleSetting DisablePerSongBackgrounds { get; } = new(false);
             public ToggleSetting WaitForSongVideo          { get; } = new(true);
+
+            public DropdownSetting<YARG.Venue.GlobalBackgroundMode> GlobalBackgroundMode { get; }
+                = new(YARG.Venue.GlobalBackgroundMode.Shuffle)
+                {
+                    YARG.Venue.GlobalBackgroundMode.Shuffle,
+                    YARG.Venue.GlobalBackgroundMode.Fixed,
+                    YARG.Venue.GlobalBackgroundMode.Sequential,
+                };
+
+            public GlobalBackgroundFileSetting GlobalBackgroundFixedFile { get; } = new(string.Empty);
 
 
             public SliderSetting InputPollingFrequency { get; } = new(250f, 60f, 1000f,
@@ -389,6 +403,13 @@ namespace YARG.Settings
                 };
 
             public SliderSetting SongBackgroundOpacity { get; } = new(1f, 0f, 1f);
+            public ToggleSetting UseChartSkins { get; } = new(true);
+            public MenuSkinSetting MenuSkin { get; } = new(string.Empty, MenuSkinManager.Select);
+
+            public void OpenMenuSkinsFolder()
+            {
+                FileExplorerHelper.OpenFolder(MenuSkinManager.EnsureFolder());
+            }
             public ToggleSetting StaticVocalsMode { get; } = new(false);
             public ToggleSetting UseThreeLaneLyricsInHarmony { get; } = new(true);
             public ToggleSetting ShowVocalPitchWindow { get; } = new(true);

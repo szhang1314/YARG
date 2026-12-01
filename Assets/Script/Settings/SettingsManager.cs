@@ -41,6 +41,8 @@ namespace YARG.Settings
                 new FieldMetadata(nameof(Settings.DisableDefaultBackground), isAdvanced: true),
                 new FieldMetadata(nameof(Settings.DisableGlobalBackgrounds), isAdvanced: true),
                 nameof(Settings.DisablePerSongBackgrounds),
+                nameof(Settings.GlobalBackgroundMode),
+                nameof(Settings.GlobalBackgroundFixedFile),
                 new FieldMetadata(nameof(Settings.WaitForSongVideo), isAdvanced: true),
 
                 new HeaderMetadata("Gameplay"),
@@ -149,6 +151,11 @@ namespace YARG.Settings
                 new FieldMetadata(nameof(Settings.VenueAntiAliasing), isAdvanced: true),
                 new FieldMetadata(nameof(Settings.VenuePostProcessing), isAdvanced: true),
                 nameof(Settings.ReduceFlashingLights),
+
+                new HeaderMetadata("Skins"),
+                nameof(Settings.UseChartSkins),
+                nameof(Settings.MenuSkin),
+                new ButtonRowMetadata(nameof(Settings.OpenMenuSkinsFolder)),
 
                 new HeaderMetadata("Gameplay"),
                 nameof(Settings.StaticVocalsMode),
