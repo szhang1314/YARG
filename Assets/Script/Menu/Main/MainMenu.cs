@@ -44,10 +44,10 @@ namespace YARG.Menu.Main
                 SettingsMenu.Instance.gameObject.SetActive(true);
             }
 
-            // QoL main menu: Quickplay, Practice (hub), Players (Profiles | Controls), Download Songs, History,
+            // QoL main menu: Quickplay, Practice (hub), Players (Profiles | Controls), Add Songs, History,
             // Settings, Exit. The stock Practice and Profiles buttons call Practice()/Profiles() below, which now
-            // open the Practice hub and the Players screen; Download Songs is a clone placed after Players.
-            AddClonedEntry("Practice", "Profiles", "Download Songs", "Menu.Main.DownloadSongs", DownloadSongs);
+            // open the Practice hub and the Players screen; Add Songs is a clone placed after Players.
+            AddClonedEntry("Practice", "Profiles", "Add Songs", "Menu.Main.DownloadSongs", DownloadSongs);
 
             // After the cloned entry exists: drop Credits, make the list scroll, fit labels left of the socials
             MainMenuLayout.Apply(this);
@@ -110,8 +110,7 @@ namespace YARG.Menu.Main
                 NavigationScheme.Entry.NavigateSelect,
                 NavigationScheme.Entry.NavigateUp,
                 NavigationScheme.Entry.NavigateDown,
-                new NavigationScheme.Entry(MenuAction.Select, "Menu.Main.GoToCurrentlyPlaying", CurrentlyPlaying),
-                new NavigationScheme.Entry(MenuAction.Blue, "Menu.Main.DownloadSongs", DownloadSongs)
+                new NavigationScheme.Entry(MenuAction.Select, "Menu.Main.GoToCurrentlyPlaying", CurrentlyPlaying)
             }, true));
         }
 
