@@ -19,6 +19,8 @@ namespace YARG.Menu
             History,
             // Built in code, registered with RegisterMenu (no prefab)
             Downloads,
+            Profiles,
+            Improvement,
         }
 
         /// <summary>
@@ -140,6 +142,29 @@ namespace YARG.Menu
             else
             {
                 throw new InvalidOperationException($"Failed to open menu {newMenuEnum}.");
+            }
+        }
+
+        /// <summary>
+        /// Closes every menu above the main menu and shows it (QoL: the end of the create-profile flow). The
+        /// menus in between are closed without being shown again.
+        /// </summary>
+        public void PopToMainMenu()
+        {
+            if (!_openMenus.Contains(Menu.MainMenu)) return;
+
+            while (_openMenus.Count > 1 && _openMenus.TryPeek(out var top) && top != Menu.MainMenu)
+            {
+                _openMenus.Pop();
+                if (_menus.TryGetValue(top, out var menu))
+                {
+                    menu.gameObject.SetActive(false);
+                }
+            }
+
+            if (_menus.TryGetValue(Menu.MainMenu, out var main))
+            {
+                main.gameObject.SetActive(true);
             }
         }
 

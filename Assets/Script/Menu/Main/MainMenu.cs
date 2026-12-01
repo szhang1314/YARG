@@ -45,28 +45,35 @@ namespace YARG.Menu.Main
                 SettingsMenu.Instance.gameObject.SetActive(true);
             }
 
-            AddPitchPracticeEntry();
+            var pitchPractice = AddClonedEntry("Practice", "Practice", "Pitch Practice",
+                "Menu.Main.Options.PitchPractice", PitchPractice);
+            // QoL profiles: practice improvement under the practice entries, Profiles after History
+            AddClonedEntry("Practice", pitchPractice != null ? "Pitch Practice" : "Practice", "Practice Improvement",
+                "Menu.Main.Options.PracticeImprovement", PracticeImprovement);
+            AddClonedEntry("Practice", "Replays", "QoL Profiles", "Menu.Main.Options.PeopleProfiles", PeopleProfiles);
         }
 
         /// <summary>
-        /// Adds a "Pitch Practice" entry under "Practice" by cloning that button at runtime,
-        /// so the menu prefab doesn't have to change.
+        /// Adds an entry by cloning the <paramref name="template"/> button at runtime and placing it after the
+        /// <paramref name="after"/> button, so the menu prefab doesn't have to change.
         /// </summary>
-        private void AddPitchPracticeEntry()
+        private NavigatableButton AddClonedEntry(string template, string after, string name, string localizationKey,
+            UnityEngine.Events.UnityAction action)
         {
-            var practice = GetComponentsInChildren<NavigatableButton>(true)
-                .FirstOrDefault(b => b.gameObject.name == "Practice");
-            if (practice == null)
+            var buttons = GetComponentsInChildren<NavigatableButton>(true);
+            var source = buttons.FirstOrDefault(b => b.gameObject.name == template);
+            var anchor = buttons.FirstOrDefault(b => b.gameObject.name == after);
+            if (source == null || anchor == null)
             {
-                YargLogger.LogWarning("Main menu has no Practice entry; the Pitch Practice entry was not added.");
-                return;
+                YargLogger.LogWarning($"Main menu has no {template}/{after} entry; the {name} entry was not added.");
+                return null;
             }
 
-            var entry = Instantiate(practice.gameObject, practice.transform.parent);
-            entry.name = "Pitch Practice";
-            entry.transform.SetSiblingIndex(practice.transform.GetSiblingIndex() + 1);
+            var entry = Instantiate(source.gameObject, anchor.transform.parent);
+            entry.name = name;
+            entry.transform.SetSiblingIndex(anchor.transform.GetSiblingIndex() + 1);
 
-            // A "new" badge copied from Practice would be wrong here
+            // A "new" badge copied from the template would be wrong here
             foreach (var badge in entry.GetComponentsInChildren<Badge>(true))
             {
                 if (badge.gameObject != entry)
@@ -75,22 +82,34 @@ namespace YARG.Menu.Main
                 }
             }
 
-            // LocalizeText already ran its Awake on the clone (setting "Practice"), so set the text directly
+            // LocalizeText already ran its Awake on the clone (setting the template's text), so set it directly
             foreach (var text in entry.GetComponentsInChildren<TextMeshProUGUI>(true))
             {
                 if (text.GetComponent<LocalizeText>() != null)
                 {
-                    text.text = Localize.Key("Menu.Main.Options.PitchPractice");
+                    text.text = Localize.Key(localizationKey);
                 }
             }
 
             var button = entry.GetComponent<NavigatableButton>();
-            button.ReplaceOnClickEvent(PitchPractice);
+            button.ReplaceOnClickEvent(action);
 
-            if (practice.NavigationGroup != null)
+            if (anchor.NavigationGroup != null)
             {
-                practice.NavigationGroup.InsertNavigatableAfter(practice, button);
+                anchor.NavigationGroup.InsertNavigatableAfter(anchor, button);
             }
+
+            return button;
+        }
+
+        public void PeopleProfiles()
+        {
+            YARG.Menu.Profiles.ProfilesMenu.Open();
+        }
+
+        public void PracticeImprovement()
+        {
+            YARG.Menu.Profiles.ImprovementMenu.Open(null);
         }
 
         public void PitchPractice()
