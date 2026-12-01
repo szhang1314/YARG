@@ -643,6 +643,7 @@ namespace YARG.Gameplay
             };
 
             RecordScores(replayInfo);
+            RecordProfilePerformances();
 
             // Go to the score screen
             GlobalVariables.Instance.LoadScene(SceneIndex.Score);
@@ -766,6 +767,12 @@ namespace YARG.Gameplay
 
         public void ForceQuitSong()
         {
+            // QoL profiles: the practice loop in progress counts as an attempt
+            if (IsPractice && PracticeManager != null)
+            {
+                PracticeManager.LogAttempts(completed: false);
+            }
+
             GlobalVariables.State = PersistentState.Default;
             GlobalVariables.Instance.LoadScene(SceneIndex.Menu);
         }
