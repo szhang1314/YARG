@@ -185,9 +185,6 @@ namespace YARG.Menu.ProfileList
 
             // QoL: note skin dropdown (rescans the skin folders)
             PopulateNoteSkinOptions();
-
-            // QoL: person dropdown (people can change, e.g. renamed elsewhere)
-            UpdatePersonOptions();
         }
 
         private void RemoveUnusedDropdownOptions(YargProfile profile)
@@ -276,7 +273,6 @@ namespace YARG.Menu.ProfileList
             _rockMeterPresetDropdown.SetValueWithoutNotify(
                 _rockmeterPresetsByIndex.IndexOf(profile.RockMeterPreset));
             UpdateNoteSkinValue();
-            UpdatePersonOptions();
 
             // Show the proper name container (hide the editing version)
             _nameContainer.SetActive(true);
@@ -334,7 +330,6 @@ namespace YARG.Menu.ProfileList
 
             // QoL: the note skin row follows the theme row
             UpdateNoteSkinRowVisibility();
-            UpdatePersonRowVisibility();
         }
 
         public void HideContents()

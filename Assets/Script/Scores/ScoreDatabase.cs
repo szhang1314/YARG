@@ -57,20 +57,6 @@ namespace YARG.Scores
     }
 
     /// <summary>
-    /// One play by one profile: the song, when it was played, and on what.
-    /// Used by the library's recommendations (most recent plays first).
-    /// </summary>
-    public class PlayerPlayRecord
-    {
-        /// <summary>The connection (profile) the play was made with.</summary>
-        public Guid       PlayerId     { get; set; }
-        public byte[]     SongChecksum { get; set; }
-        public DateTime   Date         { get; set; }
-        public Instrument Instrument   { get; set; }
-        public Difficulty Difficulty   { get; set; }
-    }
-
-    /// <summary>
     /// The score database.
     /// </summary>
     /// <remarks>
@@ -440,46 +426,6 @@ namespace YARG.Scores
                 )
                 .Select((record) => new SongRecord(record.Id, record.SongChecksum))
                 .ToList();
-        }
-
-        /// <summary>
-        /// The profile's plays (not replays), newest first, at most <paramref name="maxCount"/>.
-        /// </summary>
-        public List<PlayerPlayRecord> QueryPlayerRecentPlays(Guid playerId, int maxCount)
-        {
-            return QueryPlayersRecentPlays(new[] { playerId }, maxCount);
-        }
-
-        /// <summary>
-        /// Plays (not replays) made with any of <paramref name="playerIds"/>, merged, newest first,
-        /// at most <paramref name="maxCount"/>. Used for a person who plays through several connections.
-        /// </summary>
-        public List<PlayerPlayRecord> QueryPlayersRecentPlays(IReadOnlyCollection<Guid> playerIds, int maxCount)
-        {
-            if (playerIds == null || playerIds.Count == 0)
-            {
-                return new List<PlayerPlayRecord>();
-            }
-
-            var args = new List<object>(playerIds.Count + 1);
-            foreach (var id in playerIds)
-            {
-                args.Add(id);
-            }
-            args.Add(maxCount);
-
-            string placeholders = string.Join(", ", Enumerable.Repeat("?", playerIds.Count));
-            return Query<PlayerPlayRecord>(
-                $@"SELECT ps.PlayerId, gr.SongChecksum, gr.Date, ps.Instrument, ps.Difficulty FROM PlayerScores ps
-                INNER JOIN GameRecords gr
-                    ON ps.GameRecordId = gr.Id
-                WHERE ps.PlayerId IN ({placeholders})
-                    AND ps.IsReplay = 0
-                    AND gr.PlayedWithReplay = 0
-                ORDER BY gr.Date DESC, ps.Id DESC
-                LIMIT ?",
-                args.ToArray()
-            );
         }
 
         public List<PlayCountRecord> QueryPlayerMostPlayedSongs(YargProfile profile, SortOrdering ordering)

@@ -8,6 +8,7 @@ using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
 using YARG.Playlists;
 using YARG.Player;
+using YARG.Profiles;
 using YARG.Settings;
 using YARG.Song;
 
@@ -371,6 +372,7 @@ namespace YARG.Menu.MusicLibrary
                 GlobalVariables.State.ShowSongs = ShowPlaylist.ToList();
                 GlobalVariables.State.CurrentSong = GlobalVariables.State.ShowSongs.First();
                 GlobalVariables.State.ShowIndex = 0;
+                ProfilePicks.Arm(LibraryProfileView.WhoId);
                 MenuManager.Instance.PushMenu(MenuManager.Menu.DifficultySelect);
             }
         }
@@ -446,6 +448,7 @@ namespace YARG.Menu.MusicLibrary
                 // Make sure we don't come back to play a show after show has been played
                 LeaveShowMode();
 
+                ProfilePicks.Arm(LibraryProfileView.WhoId);
                 MenuManager.Instance.PushMenu(MenuManager.Menu.DifficultySelect);
             }
         }

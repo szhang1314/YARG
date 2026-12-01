@@ -80,6 +80,12 @@ namespace YARG.Settings
             /// <summary>Last global background shown (Global Background Mode: Sequential continues after it).</summary>
             public string LastGlobalBackground = null;
 
+            /// <summary>Quickplay's Profile control (QoL): who the library is shown for (a profile id; null = None).</summary>
+            public string LibraryProfileId = null;
+
+            /// <summary>Quickplay's Profile overlay view (QoL): AllSongs / Recommended / Played / NotPlayed.</summary>
+            public string LibraryProfileView = null;
+
             public SortAttribute LibrarySort = SortAttribute.Name;
             public SortAttribute PreviousLibrarySort = SortAttribute.Name;
 

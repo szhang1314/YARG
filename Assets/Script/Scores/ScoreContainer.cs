@@ -374,22 +374,6 @@ namespace YARG.Scores
             _scoresWereFetched = false;
         }
 
-        /// <summary>
-        /// Plays made with any of the given connections (a person's), merged, newest first (empty on failure).
-        /// </summary>
-        public static List<PlayerPlayRecord> GetRecentPlays(IReadOnlyCollection<Guid> playerIds, int maxCount)
-        {
-            try
-            {
-                return _db.QueryPlayersRecentPlays(playerIds, maxCount);
-            }
-            catch (Exception e)
-            {
-                YargLogger.LogException(e, "Failed to load recent plays from database.");
-                return new List<PlayerPlayRecord>();
-            }
-        }
-
         public static List<SongEntry> GetMostPlayedSongs(int maxCount)
         {
             try

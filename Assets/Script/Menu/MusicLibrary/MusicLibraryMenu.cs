@@ -17,10 +17,10 @@ using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
 using YARG.Player;
 using YARG.Playlists;
+using YARG.Profiles;
 using YARG.Scores;
 using YARG.Settings;
 using YARG.Song;
-using YARG.Song.Recommendations;
 using static YARG.Menu.Navigation.Navigator;
 using Random = UnityEngine.Random;
 
@@ -163,14 +163,11 @@ namespace YARG.Menu.MusicLibrary
 
             SetRefreshIfNeeded();
 
-            // QoL: recompute the per-profile recommendations after a play, a profile change or new data
-            if (_reloadState != MusicLibraryReloadState.Full && RecommendationsAreStale())
+            // QoL Profile control: a pick, a play or a profile change since the list was built
+            ProfilePicks.Disarm();
+            if (_reloadState == MusicLibraryReloadState.None && ProfileViewIsStale())
             {
-                SetRecommendedSongs();
-                if (_reloadState == MusicLibraryReloadState.None)
-                {
-                    _reloadState = MusicLibraryReloadState.Partial;
-                }
+                _reloadState = MusicLibraryReloadState.Partial;
             }
 
             StemSettings.ApplySettings = SettingsManager.Settings.ApplyVolumesInMusicLibrary.Value;
@@ -251,40 +248,6 @@ namespace YARG.Menu.MusicLibrary
 
             // Ensure the sidebar is rendered correctly on first entry
             _sidebar.UpdateSidebar(true);
-        }
-
-        /// <summary>Mode name, plus the person the library's per-person views are shown for (QoL).</summary>
-        private void UpdateSubHeader()
-        {
-            string mode = LibraryMode switch
-            {
-                MusicLibraryMode.QuickPlay => Localize.Key("Menu.Main.Options.Quickplay"),
-                MusicLibraryMode.Practice  => Localize.Key("Menu.Main.Options.Practice"),
-                _                          => throw new Exception("Unreachable.")
-            };
-
-            var person = LibraryPersonSelection.Current;
-            _subHeader.text = person == null
-                ? mode
-                : Localize.KeyFormat("Menu.MusicLibrary.ProfileHeader", mode, person.Name);
-        }
-
-        /// <summary>
-        /// Select: show the library for the next person (recommendations, header). View-only:
-        /// players, bindings and the connections' instruments are not touched.
-        /// </summary>
-        private void CycleLibraryProfile()
-        {
-            if (LibraryPersonSelection.CandidateCount < 2)
-            {
-                ToastManager.ToastInformation(Localize.Key("Menu.MusicLibrary.SwitchProfileOnlyOne"));
-                return;
-            }
-
-            var person = LibraryPersonSelection.Cycle();
-            UpdateSubHeader();
-            RebuildRecommendations();
-            ToastManager.ToastInformation(Localize.KeyFormat("Menu.MusicLibrary.SwitchedProfile", person.Name));
         }
 
         private void SetRefreshIfNeeded()
@@ -394,7 +357,8 @@ namespace YARG.Menu.MusicLibrary
                 new NavigationScheme.Entry(MenuAction.Blue, "Menu.MusicLibrary.Filters", OpenFilters),
                 new NavigationScheme.Entry(MenuAction.Orange, "Menu.MusicLibrary.MoreOptions",
                     OnOrangeHit, OnOrangeRelease),
-                new NavigationScheme.Entry(MenuAction.Select, "Menu.MusicLibrary.SwitchProfile", CycleLibraryProfile),
+                new NavigationScheme.Entry(MenuAction.Select, "Menu.MusicLibrary.ProfileControl.Open",
+                    OpenProfileOverlay),
             }, false));
 
         }
@@ -502,16 +466,13 @@ namespace YARG.Menu.MusicLibrary
                 _primaryHeaderIndex += 1;
 
                 if (SettingsManager.Settings.LibrarySort < SortAttribute.Instrument &&
-                    SettingsManager.Settings.ShowRecommendedSongs.Value)
+                    SettingsManager.Settings.ShowRecommendedSongs.Value &&
+                    LibraryProfileView.Who == null)
                 {
                     if (_recommendedSongs != null)
                     {
-                        bool personal = _recommendationsProfileName != null;
-                        string key = personal
-                            ? Localize.KeyFormat("Menu.MusicLibrary.RecommendedFor",
-                                _recommendationsProfileName.ToUpperInvariant())
-                            : Localize.Key("Menu.MusicLibrary.RecommendedSongs",
-                                _recommendedSongs.Length == 1 ? "Singular" : "Plural");
+                        string key = Localize.Key("Menu.MusicLibrary.RecommendedSongs",
+                            _recommendedSongs.Length == 1 ? "Singular" : "Plural");
 
                         list.Add(new ButtonViewType(key, "MusicLibraryIcons[Recommended]",
                             () =>
@@ -519,20 +480,16 @@ namespace YARG.Menu.MusicLibrary
                                 bool selectTopOfList = CurrentSelection is SongViewType songView &&
                                     _recommendedSongs.Contains(songView.SongEntry);
                                 bool preserveSelectedIndex = SelectedIndex != _recommendedHeaderIndex;
-                                // A manual refresh of the per-profile list shuffles it a little
-                                _shuffleNextRecommendations = true;
                                 RefreshAndReselect(selectTopOfList, preserveSelectedIndex);
                             },
                             RECOMMENDED_SONGS_ID,
-                            Localize.Key(personal
-                                ? "Menu.MusicLibrary.RecommendedForHelp"
-                                : "Menu.MusicLibrary.RecommendedSongsHelp")
+                            Localize.Key("Menu.MusicLibrary.RecommendedSongsHelp")
                         ));
                         _recommendedHeaderIndex = list.Count - 1;
 
                         foreach (var song in _recommendedSongs)
                         {
-                            list.Add(new SongViewType(this, song, "recommended", GetRecommendationReason(song)));
+                            list.Add(new SongViewType(this, song, "recommended"));
                         }
                         _primaryHeaderIndex += _recommendedSongs.Length + 1;
                     }
@@ -617,7 +574,7 @@ namespace YARG.Menu.MusicLibrary
 
                     if (includeSongs)
                     {
-                        var songView = new SongViewType(this, song);
+                        var songView = new SongViewType(this, song, "library", GetRecommendationReason(song));
                         list.Add(songView);
                         starAmount = songView.GetStarAmount();
                     }
@@ -775,18 +732,7 @@ namespace YARG.Menu.MusicLibrary
                 SetNavigationScheme(true);
             }
 
-            // QoL: similarity data finished loading after the list was built -> rebuild the per-profile list
-            if (!SimilarityStore.IsLoading && SimilarityStore.LoadCount != _seenSimilarityLoadCount)
-            {
-                if (_recommendationsProfileName == null)
-                {
-                    _seenSimilarityLoadCount = SimilarityStore.LoadCount;
-                }
-                else if (!IsNavigationSchemeBlocked() && !IsFiltersMenuOpen())
-                {
-                    RebuildRecommendations();
-                }
-            }
+            UpdateProfileViewForNewData();
         }
 
         private async void StartPreview(double delay, CancellationTokenSource canceller)
@@ -1307,22 +1253,11 @@ namespace YARG.Menu.MusicLibrary
         private void OnPlayerAdded(YargPlayer player)
         {
             _noPlayerWarning.SetActive(PlayerContainer.Players.Count <= 0);
-            OnViewedProfileMaybeChanged();
         }
 
         private void OnPlayerRemoved(YargPlayer player)
         {
             _noPlayerWarning.SetActive(PlayerContainer.Players.Count <= 0);
-            OnViewedProfileMaybeChanged();
-        }
-
-        private void OnViewedProfileMaybeChanged()
-        {
-            UpdateSubHeader();
-            if (RecommendationsAreStale())
-            {
-                RebuildRecommendations();
-            }
         }
 
         public static void ResetMainLibraryIndex()

@@ -5,6 +5,7 @@ using YARG.Core.Game;
 using YARG.Core.Song;
 using YARG.Player;
 using YARG.Playlists;
+using YARG.Profiles;
 using YARG.Scores;
 using YARG.Song;
 
@@ -176,6 +177,8 @@ namespace YARG.Menu.MusicLibrary
             GlobalVariables.State.ShowSongs.Add(SongEntry);
             GlobalVariables.State.PlayingAShow = false;
 
+            // QoL: the Profile control's Who gets credit for picking it
+            ProfilePicks.Arm(LibraryProfileView.WhoId);
             MenuManager.Instance.PushMenu(MenuManager.Menu.DifficultySelect);
         }
 

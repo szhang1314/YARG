@@ -12,10 +12,8 @@ using YARG.Localization;
 using YARG.Menu.Data;
 using YARG.Menu.Persistent;
 using YARG.Playlists;
-using YARG.Scores;
 using YARG.Settings;
 using YARG.Song;
-using YARG.Song.Recommendations;
 
 namespace YARG.Menu.MusicLibrary
 {
@@ -24,13 +22,6 @@ namespace YARG.Menu.MusicLibrary
 #nullable enable
         private static SongEntry[]? _recommendedSongs;
 #nullable disable
-
-        // QoL recommendations: reasons for the per-profile list, and when it was computed
-        private static readonly Dictionary<SongEntry, string> _recommendationReasons = new();
-        private static string _recommendationsProfileName;
-        private static string _recommendationsStamp;
-        private static bool   _shuffleNextRecommendations;
-        private static int    _seenSimilarityLoadCount = -1;
 
         private static string _currentSearch = string.Empty;
 
@@ -92,13 +83,6 @@ namespace YARG.Menu.MusicLibrary
 
         private void SetRecommendedSongs()
         {
-            bool shuffle = _shuffleNextRecommendations;
-            _shuffleNextRecommendations = false;
-            _recommendationReasons.Clear();
-            _recommendationsProfileName = null;
-            _recommendationsStamp = GetRecommendationsStamp();
-            _seenSimilarityLoadCount = SimilarityStore.LoadCount;
-
             if (!SettingsManager.Settings.ShowRecommendedSongs.Value)
             {
                 _recommendedSongs = null;
@@ -107,79 +91,12 @@ namespace YARG.Menu.MusicLibrary
 
             if (SongContainer.Count > RecommendedSongs.RECOMMEND_SONGS_COUNT)
             {
-                // QoL: per-person list when the viewed person has history, stock list otherwise
-                var person = LibraryPersonSelection.Current;
-                var recommendations = RecommendedSongs.GetRecommendations(person, shuffle);
-                if (recommendations.Count > 0)
-                {
-                    _recommendedSongs = recommendations.Select(r => r.Song).ToArray();
-                    foreach (var r in recommendations)
-                    {
-                        _recommendationReasons[r.Song] = r.Reason;
-                    }
-                    _recommendationsProfileName = person.Name;
-                }
-                else
-                {
-                    _recommendedSongs = RecommendedSongs.GetRecommendedSongs();
-                }
+                _recommendedSongs = RecommendedSongs.GetRecommendedSongs();
             }
             else
             {
                 _recommendedSongs = null;
             }
-        }
-
-        /// <summary>
-        /// Changes whenever the per-person list could change: viewed person, their newest play,
-        /// the similarity data, the song list, or the setting.
-        /// </summary>
-        private static string GetRecommendationsStamp()
-        {
-            SimilarityStore.EnsureLoaded();
-            var person = LibraryPersonSelection.Current;
-            long newest = 0;
-            string personPart = "-";
-            if (person != null)
-            {
-                var plays = ScoreContainer.GetRecentPlays(person.ConnectionIds.ToArray(), 1);
-                if (plays.Count > 0) newest = plays[0].Date.Ticks;
-
-                // Name, connections and the signed-in connection (instrument preference) change the list too
-                personPart = ZString.Concat(person.Key, "|", person.Name, "|",
-                    string.Join(",", person.ConnectionIds), "|", person.ActiveConnection?.Id.ToString() ?? "-");
-            }
-
-            return ZString.Concat(personPart, "|", newest, "|", SimilarityStore.LoadCount, "|",
-                SongContainer.Songs?.GetHashCode() ?? 0, "|", SettingsManager.Settings.ShowRecommendedSongs.Value);
-        }
-
-        private bool RecommendationsAreStale()
-        {
-            return GetRecommendationsStamp() != _recommendationsStamp;
-        }
-
-        /// <summary>
-        /// Recompute the recommended section in place (profile switch, data finished loading),
-        /// keeping the search and the selection.
-        /// </summary>
-        private void RebuildRecommendations()
-        {
-            if (MenuState != MenuState.Library || PlaylistMode)
-            {
-                SetRecommendedSongs();
-                return;
-            }
-
-            var snapshot = CaptureSelectionSnapshot();
-            SetRecommendedSongs();
-            RequestViewListUpdate();
-            RestoreSelectionSnapshot(snapshot);
-        }
-
-        public string GetRecommendationReason(SongEntry song)
-        {
-            return song != null && _recommendationReasons.TryGetValue(song, out var reason) ? reason : null;
         }
 
         private void UpdateSearch(bool force)
@@ -231,7 +148,12 @@ namespace YARG.Menu.MusicLibrary
             var predicate = YARG.Menu.Filters.FiltersMenu.ActiveFilterPredicate;
             bool inLibrary = !PlaylistMode && MenuState == MenuState.Library;
             bool shouldApplyFilters = inLibrary && predicate != null;
-            bool shouldShowFilteredCounts = inLibrary && (_searchField.IsSearching || predicate != null);
+            bool shouldShowFilteredCounts = inLibrary &&
+                (_searchField.IsSearching || predicate != null || LibraryProfileView.IsFiltering);
+
+            // QoL Profile control: the view narrows the song set first, then the filters apply on top
+            if (inLibrary)
+                _sortedSongs = ApplyProfileView(_sortedSongs, predicate);
 
             if (shouldApplyFilters)
                 _sortedSongs = ApplyFilterPredicate(_sortedSongs, predicate);
@@ -454,6 +376,10 @@ namespace YARG.Menu.MusicLibrary
                         Localize.Key("Menu.MusicLibrary.SearchResults"),
                         MenuData.Colors.HeaderSecondary,
                         700);
+                }
+                else if (TrySetProfileViewSortHeader())
+                {
+                    // QoL Profile control: "SHOWING RECOMMENDED FOR SAM" (these views ignore the sort)
                 }
                 else if (SettingsManager.Settings.LibrarySort < SortAttribute.Instrument)
                 {
