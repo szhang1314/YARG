@@ -193,6 +193,47 @@ namespace YARG.Gameplay.Player
             }
         }
 
+        /// <summary>
+        /// The lyric text of the scrolling lyric prefab, for other world text that should look and render like lyrics.
+        /// Do not modify it: it belongs to the prefab asset.
+        /// </summary>
+        public TextMeshPro LyricTextTemplate =>
+            _scrollingPools.Length > 0 && _scrollingPools[0].Prefab != null
+                ? _scrollingPools[0].Prefab.GetComponentInChildren<TextMeshPro>(true)
+                : null;
+
+        private float[] _baseLaneScales;
+
+        /// <summary>
+        /// Scales the lyric lanes vertically (screen up/down) around each lane's centre, relative to the prefab.
+        /// Used to cancel the vertical stretch of a taller vocal lane so lyrics keep their size.
+        /// </summary>
+        public void SetTextVerticalScale(float scale)
+        {
+            int count = _scrollingPools.Length + _staticPools.Length;
+            if (_baseLaneScales == null)
+            {
+                _baseLaneScales = new float[count];
+                for (int i = 0; i < count; i++)
+                {
+                    _baseLaneScales[i] = GetLanePool(i).transform.localScale.z;
+                }
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                var poolTransform = GetLanePool(i).transform;
+                poolTransform.localScale = poolTransform.localScale.WithZ(_baseLaneScales[i] * scale);
+            }
+        }
+
+        private Pool GetLanePool(int index)
+        {
+            return index < _scrollingPools.Length
+                ? _scrollingPools[index]
+                : _staticPools[index - _scrollingPools.Length];
+        }
+
         private TextMeshPro GetScrollingWidthTester(int laneIndex)
         {
             _scrollingWidthTesters ??= new TextMeshPro[_scrollingPools.Length];

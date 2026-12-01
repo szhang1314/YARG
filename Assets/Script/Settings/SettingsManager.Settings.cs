@@ -383,6 +383,10 @@ namespace YARG.Settings
             public ToggleSetting StaticVocalsMode { get; } = new(false);
             public ToggleSetting UseThreeLaneLyricsInHarmony { get; } = new(true);
             public ToggleSetting ShowVocalPitchWindow { get; } = new(true);
+            public SliderSetting VocalLaneHeight { get; } = new(1f, 1f, 2f);
+            public SliderSetting VocalPitchZoom { get; } = new(1f, 1f, 3f);
+            public ToggleSetting VocalZoomFollowsPhrases { get; } = new(false);
+            public ToggleSetting ShowVocalPitchLabels { get; } = new(false);
             public ToggleSetting EnableTrackEffects { get; } = new(true);
             public ToggleSetting EnableHighwayAnimation { get; } = new(true);
             public SliderSetting KickBounceMultiplier { get; } = new(1f, 0f, 2f);

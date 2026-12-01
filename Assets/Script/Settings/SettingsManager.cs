@@ -129,7 +129,7 @@ namespace YARG.Settings
                 nameof(Settings.EnableVoxSamples),
                 new FieldMetadata(nameof(Settings.MetronomeSound), isAdvanced: true),
             },
-            new MetadataTab("Graphics", icon: "Display", new TrackPreviewBuilder())
+            new MetadataTab("Graphics", icon: "Display", new VocalLanePreviewBuilder(new TrackPreviewBuilder()))
             {
                 new HeaderMetadata("Display"),
                 nameof(Settings.VSync),
@@ -154,6 +154,10 @@ namespace YARG.Settings
                 nameof(Settings.StaticVocalsMode),
                 new FieldMetadata(nameof(Settings.UseThreeLaneLyricsInHarmony), isAdvanced: true),
                 nameof(Settings.ShowVocalPitchWindow),
+                nameof(Settings.VocalLaneHeight),
+                nameof(Settings.VocalPitchZoom),
+                nameof(Settings.VocalZoomFollowsPhrases),
+                nameof(Settings.ShowVocalPitchLabels),
                 nameof(Settings.EnableTrackEffects),
                 nameof(Settings.EnableHighwayAnimation),
                 new FieldMetadata(nameof(Settings.KickBounceMultiplier), isAdvanced: true),

@@ -93,6 +93,46 @@ These QoL changes avoid touching `.unity`/`.prefab` files where possible.
 
 ## Changelog
 
+### qol/vocal-lane-view (based on qol/vocal-pitch-band)
+
+**Bigger vocal notes: lane height, pitch zoom and pitch labels, with a live preview.** All new settings are in
+**Settings > Graphics > Gameplay**, below "Show Pitch Window on Vocal Notes". Their defaults reproduce stock exactly.
+
+- **Vocal Lane Height** (1.0–2.0, default 1.0). Makes the lane taller. It is a *vertical-only* stretch of the vocal
+  camera's view, so the scroll speed and the look-ahead time are unchanged. Lyrics and pitch labels are counter-scaled,
+  so they keep their size. The vocal HUD under the lane moves down with it. The lane is capped at runtime: with other
+  instruments' highways on screen, the lane plus its HUD must end above the middle of the screen (highways use the bottom
+  55%), which allows about 1.5 on 16:9. With vocals only, the limit is 85% of the screen, so 2.0 always fits.
+- **Vocal Pitch Zoom** (1.0–3.0, default 1.0). Divides the *minimum* visible span (stock: 20 semitones plus 10% padding)
+  by the zoom. The span never shrinks past the notes of the current range, so notes can't leave the lane. This mirrors
+  how stock already guarantees fit, so zoom 1 is the stock formula unchanged (`VocalTrack.GetViewRange`).
+- **Vocal Zoom Follows Phrases** (default off). Many charts have no range shifts, so their single range covers the whole
+  song and zoom has little room. With this on, the chart's range shifts are replaced by one shift in the gap before each
+  phrase (merged if phrases are under 1 s apart). Each range covers every pitched note that can be on screen until the next
+  shift, including the look-ahead, so incoming notes are never clamped at the edge. Shifts take at most 0.5 s.
+- **Show Pitch Labels on Vocal Lane** (default off). Note names along the left screen edge of the lane, following the
+  view as it shifts and zooms. Only natural notes are labelled, and C carries its octave (C4 = MIDI 60, middle C). The
+  densest set that doesn't overlap is chosen: every natural, then C/E/G, then C/G, then C. At the stock size this is
+  C/E/G; zoom or lane height adds the rest. The labels use the lyric font and material, white at 55% alpha.
+- **Live preview:** the Graphics tab's preview now shows a scaled-down vocal lane across the top of the highway preview,
+  where it sits in game. It is a UI mock (`Settings/Preview/VocalLanePreview.cs`), but it uses `VocalTrack`'s constants and
+  formulas for the view range, semitone height, pitch window band (the selected engine preset, Expert) and label choice.
+  It redraws on every setting change, so it follows the sliders as you drag them.
+
+Known limits:
+- The lane-height stretch also makes the other vocal-track art taller: the pitch arrow, talkies, percussion notes,
+  phrase lines and the countdown. Lyrics and labels are the only things counter-scaled.
+- At a high zoom, a note at the very edge of the range can have its pitch-window band (from `qol/vocal-pitch-band`) poke
+  slightly past the lane edge on Easy/Medium. The note itself always fits.
+- The preview does not apply the runtime height cap, because the cap depends on which players are in the song.
+
+Files: `Assets/Script/Gameplay/Player/Vocals/VocalTrack.cs` (zoomed `GetViewRange`, lane height),
+`VocalTrack.LaneView.cs` (new: phrase-following ranges, pitch labels), `VocalLyricContainer.cs` (lyric counter-scale),
+`Assets/Script/Gameplay/HUD/TrackViewManager.cs` (taller vocal image plus cap),
+`Assets/Script/Gameplay/Visuals/HighwayCameraRendering.cs` (vertical-only stretch),
+`Assets/Script/Settings/Preview/VocalLanePreview.cs` and `Settings/Metadata/PreviewBuilders/VocalLanePreviewBuilder.cs`
+(new: preview), `SettingsManager*.cs`, `en-US.json`.
+
 ### qol/vocal-pitch-band (based on v0.15.0)
 
 **Vocal notes drawn as the true pitch hit window.** Stock YARG draws every vocal note 1.5 semitones thick, no matter

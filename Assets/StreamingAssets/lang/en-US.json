@@ -1681,6 +1681,22 @@
                 "Name": "Show Pitch Window on Vocal Notes",
                 "Description": "If enabled, vocal notes are drawn as the pitch window for your difficulty: the faint outer band is the range that still scores, and the solid stripe is the range that scores full credit."
             },
+            "VocalLaneHeight": {
+                "Name": "Vocal Lane Height",
+                "Description": "Makes the vocal lane taller so notes are bigger. 1 is the normal height. Lyrics keep their size and the scroll speed does not change. When other instruments' highways are on screen, the lane is capped so it stays above them (about 1.5 on a 16:9 screen)."
+            },
+            "VocalPitchZoom": {
+                "Name": "Vocal Pitch Zoom",
+                "Description": "Shows fewer semitones on the vocal lane so notes are thicker and pitch differences are easier to see. 1 is the normal view. The view never shrinks past the notes of the current section, so notes always stay on the lane."
+            },
+            "VocalZoomFollowsPhrases": {
+                "Name": "Vocal Zoom Follows Phrases",
+                "Description": "If enabled, the vocal lane re-fits its pitch range in the gap before each phrase to the notes that will be on screen, instead of keeping one range for a whole range-shift section (often the whole song). Combine with Vocal Pitch Zoom for the tightest view."
+            },
+            "ShowVocalPitchLabels": {
+                "Name": "Show Pitch Labels on Vocal Lane",
+                "Description": "If enabled, note names are shown along the left edge of the vocal lane. C notes also show their octave (C4 is middle C). More names appear as the lane gets taller or more zoomed in."
+            },
             "EnableTrackEffects": {
                 "Name": "Enable Track Effects",
                 "Description": "If enabled, the game will display track effects for unison, solo, and drum SP activation phrases."
