@@ -51,6 +51,9 @@ namespace YARG.Menu.Main
             AddClonedEntry("Practice", pitchPractice != null ? "Pitch Practice" : "Practice", "Practice Improvement",
                 "Menu.Main.Options.PracticeImprovement", PracticeImprovement);
             AddClonedEntry("Practice", "Replays", "QoL Profiles", "Menu.Main.Options.PeopleProfiles", PeopleProfiles);
+
+            // After the cloned entries exist: drop Credits, make the list scroll, fit labels left of the socials
+            MainMenuLayout.Apply(this);
         }
 
         /// <summary>

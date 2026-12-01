@@ -220,7 +220,7 @@
             "AutoCalibrationScore": "Score saving disabled: Automatic calibration active.",
             "NoFailScore": "Score saving disabled: No fail toggle had to reset fail meter.",
             "ResumeAfterFailInvalidate": "Score saving disabled: Resuming after failure invalidated score.",
-            "ProfileCreated": "Instrument connection created for new device: {0}\nTime to do some YARGin!",
+            "ProfileCreated": "Control created for new device: {0}\nTime to do some YARGin!",
             "TooManyPauses": "Score saving disabled: Too many pauses.",
             "UnsupportedDevice": "Automatic profile creation is not supported for {0}!"
         },
@@ -273,8 +273,8 @@
             "Done": "Done",
             "WhosPlaying": "Who's Playing",
             "WhosPlayingNone": "No Profile",
-            "WarningPlayerNoInputDevice" : "This player has no input device assigned! Assign one from the Instrument Connections menu.",
-            "WarningVocalistNoMicrophone" : "This vocalist has no microphone assigned! Assign one from the Instrument Connections menu."
+            "WarningPlayerNoInputDevice" : "This player has no input device assigned! Assign one from the Controls menu.",
+            "WarningVocalistNoMicrophone" : "This vocalist has no microphone assigned! Assign one from the Controls menu."
         },
         "History": {
             "Name": "History",
@@ -299,7 +299,7 @@
                 "PitchPractice": "Pitch Practice",
                 "PracticeImprovement": "Practice Improvement",
                 "PeopleProfiles": "Profiles",
-                "Profiles": "Instrument Connections",
+                "Profiles": "Controls",
                 "History": "History",
                 "Settings": "Settings",
                 "Credits": "Credits",
@@ -483,7 +483,7 @@
                 "ReferenceTone": "Reference Tone"
             },
             "NoSinger": "None",
-            "NoMicrophone": "No active instrument connection has a microphone. Add a connection and bind a microphone in Instrument Connections, then come back.",
+            "NoMicrophone": "No active control has a microphone. Add a control and bind a microphone in Controls, then come back.",
             "DifficultyWindow": "{0}  <size=70%><alpha=#99>(band ±{1:0.00}, full ±{2:0.00} st)",
             "Seconds": "{0:0.0} s",
             "Exercises": {
@@ -625,7 +625,7 @@
                 }
             },
             "Back": "BACK",
-            "NoPlayersConnected": "No players connected! Go to the Instrument Connections menu to connect a player.",
+            "NoPlayersConnected": "No players connected! Go to the Controls menu to connect a player.",
             "Play": "Play Song",
             "PlayHoldAddToSet": "<align=left>Play Song<br><size=67%>(Hold) Add To Setlist</size></align>",
             "AddHoldStartSet": "<align=left>Add to Setlist<br><size=67%>(Hold) Start The Set</size></align>",
@@ -757,7 +757,7 @@
             }
         },
         "ProfileInfo": {
-            "Name": "Edit Instrument Connection",
+            "Name": "Edit Control",
             "Stats": {
                 "SongPlays": "{0:N0} Song Plays",
                 "TotalScore": "Total Score",
@@ -766,10 +766,10 @@
             }
         },
         "ProfileList": {
-            "Name": "Instrument Connections",
-            "ActiveProfiles" : "Active Connections",
+            "Name": "Controls",
+            "ActiveProfiles" : "Active Controls",
             "AddBot": "Add Bot",
-            "AddProfile": "Add Connection",
+            "AddProfile": "Add Control",
             "Bots" : "Bots",
             "Players" : "Players",
             "NoteSkin": "Note Skin",
@@ -791,11 +791,11 @@
             "ListHint": "Choose a profile to see its page. Yellow renames, Blue deletes.",
             "ListDetail": "{0} picks · {1} plays",
             "CreateProfile": "+ Create Profile",
-            "AboutTitle": "Profiles and Instrument Connections",
-            "About": "Instrument Connections are the controllers and settings players connect with. Profiles are the people.\n\nIn Quickplay, open Profile (Select) to choose the current profile: songs you start there are its picks, and its Recommended / Played / Not Played views use only those picks, never another player's.\n\nIn Difficulty Select, set \"Who's Playing\" for each player: everyone with a profile gets their accuracy recorded.",
+            "AboutTitle": "Profiles and Controls",
+            "About": "Controls are the controllers and settings players connect with. Profiles are the people.\n\nIn Quickplay, open Profile (Select) to choose the current profile: songs you start there are its picks, and its Recommended / Played / Not Played views use only those picks, never another player's.\n\nIn Difficulty Select, set \"Who's Playing\" for each player: everyone with a profile gets their accuracy recorded.",
             "RenameTitle": "Rename {0}",
             "DeleteTitle": "Delete {0}?",
-            "DeleteMessage": "{0}'s picks, plays and practice history are deleted. Scores and instrument connections are kept.",
+            "DeleteMessage": "{0}'s picks, plays and practice history are deleted. Scores and controls are kept.",
             "Deleted": "Deleted {0}",
             "CreateTitle": "Create Profile",
             "CreateSubtitle": "Answer just ONE of the three — one is all it needs.",
