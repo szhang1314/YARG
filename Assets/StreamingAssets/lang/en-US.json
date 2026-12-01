@@ -294,6 +294,7 @@
             "Options": {
                 "Quickplay": "Quickplay",
                 "Practice": "Practice",
+                "PitchPractice": "Pitch Practice",
                 "Profiles": "Profiles",
                 "History": "History",
                 "Settings": "Settings",
@@ -301,6 +302,85 @@
                 "Exit": "Exit"
             },
             "GoToCurrentlyPlaying": "Go To Currently Playing"
+        },
+        "PitchPractice": {
+            "Title": "Pitch Practice",
+            "Rows": {
+                "Singer": "Singer",
+                "Difficulty": "Difficulty",
+                "Exercise": "Exercise",
+                "Range": "Range",
+                "Root": "Root Note",
+                "Interval": "Interval",
+                "Notes": "Notes",
+                "HoldTime": "Hold To Clear",
+                "ReferenceTone": "Reference Tone"
+            },
+            "NoSinger": "None",
+            "NoMicrophone": "No active profile has a microphone. Add a profile and bind a microphone in Profiles, then come back.",
+            "DifficultyWindow": "{0}  <size=70%><alpha=#99>(band ±{1:0.00}, full ±{2:0.00} st)",
+            "Seconds": "{0:0.0} s",
+            "Exercises": {
+                "RandomNotes": "Random Notes",
+                "ScaleWalk": "Scale Walk",
+                "Intervals": "Intervals"
+            },
+            "Descriptions": {
+                "RandomNotes": "Random notes from the chosen range. Hold each one inside the band to clear it.",
+                "ScaleWalk": "A major scale up and back down from the root note.",
+                "Intervals": "Alternate between the root note and the chosen interval above it."
+            },
+            "OctaveNote": "Any octave counts, just like in songs: your pitch is folded into the target's octave.",
+            "Ranges": {
+                "Low": "Low (G2–G3)",
+                "Mid": "Mid (C3–E4)",
+                "High": "High (A3–C5)",
+                "Wide": "Wide (G2–C5)"
+            },
+            "IntervalNames": {
+                "MinorSecond": "Minor 2nd",
+                "MajorSecond": "Major 2nd",
+                "MinorThird": "Minor 3rd",
+                "MajorThird": "Major 3rd",
+                "PerfectFourth": "Perfect 4th",
+                "Tritone": "Tritone",
+                "PerfectFifth": "Perfect 5th",
+                "MinorSixth": "Minor 6th",
+                "MajorSixth": "Major 6th",
+                "MinorSeventh": "Minor 7th",
+                "MajorSeventh": "Major 7th",
+                "Octave": "Octave"
+            },
+            "NoteCounter": "Note {0} / {1}",
+            "Listen": "Listen...",
+            "Sing": "Sing!",
+            "Cleared": "Cleared!",
+            "Zones": {
+                "Full": "Full credit",
+                "Partial": "Partial credit ({0:0}%)",
+                "Out": "Out of band",
+                "Silent": "No voice detected"
+            },
+            "Hold": "Hold {0:0.0} / {1:0.0} s",
+            "WindowInfo": "{0}: band ±{1:0.00} st, full credit ±{2:0.00} st",
+            "MicInfo": "{0}  –  {1}",
+            "Actions": {
+                "ReplayTone": "Replay Tone",
+                "Skip": "Skip Note",
+                "End": "End",
+                "Again": "Practice Again"
+            },
+            "Summary": {
+                "Title": "Session Complete",
+                "Cleared": "Notes cleared: {0} / {1}",
+                "Skipped": "Skipped: {0}",
+                "AverageError": "Average pitch error: {0:0}¢",
+                "NoVoice": "Average pitch error: – (no voice detected)",
+                "FullTime": "Time in full credit: {0:0.0} s",
+                "PartialTime": "Time in partial credit: {0:0.0} s",
+                "OutTime": "Time out of band: {0:0.0} s",
+                "SessionTime": "Session length: {0:0} s"
+            }
         },
         "MusicLibrary": {
             "Name": "Music Library",

@@ -1,6 +1,10 @@
+using System.Linq;
 using TMPro;
 using UnityEngine;
 using YARG.Core.Input;
+using YARG.Core.Logging;
+using YARG.Localization;
+using YARG.Menu.PitchPractice;
 using YARG.Menu.MusicLibrary;
 using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
@@ -39,6 +43,58 @@ namespace YARG.Menu.Main
             {
                 SettingsMenu.Instance.gameObject.SetActive(true);
             }
+
+            AddPitchPracticeEntry();
+        }
+
+        /// <summary>
+        /// Adds a "Pitch Practice" entry under "Practice" by cloning that button at runtime,
+        /// so the menu prefab doesn't have to change.
+        /// </summary>
+        private void AddPitchPracticeEntry()
+        {
+            var practice = GetComponentsInChildren<NavigatableButton>(true)
+                .FirstOrDefault(b => b.gameObject.name == "Practice");
+            if (practice == null)
+            {
+                YargLogger.LogWarning("Main menu has no Practice entry; the Pitch Practice entry was not added.");
+                return;
+            }
+
+            var entry = Instantiate(practice.gameObject, practice.transform.parent);
+            entry.name = "Pitch Practice";
+            entry.transform.SetSiblingIndex(practice.transform.GetSiblingIndex() + 1);
+
+            // A "new" badge copied from Practice would be wrong here
+            foreach (var badge in entry.GetComponentsInChildren<Badge>(true))
+            {
+                if (badge.gameObject != entry)
+                {
+                    Destroy(badge.gameObject);
+                }
+            }
+
+            // LocalizeText already ran its Awake on the clone (setting "Practice"), so set the text directly
+            foreach (var text in entry.GetComponentsInChildren<TextMeshProUGUI>(true))
+            {
+                if (text.GetComponent<LocalizeText>() != null)
+                {
+                    text.text = Localize.Key("Menu.Main.Options.PitchPractice");
+                }
+            }
+
+            var button = entry.GetComponent<NavigatableButton>();
+            button.ReplaceOnClickEvent(PitchPractice);
+
+            if (practice.NavigationGroup != null)
+            {
+                practice.NavigationGroup.InsertNavigatableAfter(practice, button);
+            }
+        }
+
+        public void PitchPractice()
+        {
+            PitchPracticeMenu.Open();
         }
 
         private void OnEnable()

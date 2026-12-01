@@ -93,6 +93,50 @@ These QoL changes avoid touching `.unity`/`.prefab` files where possible.
 
 ## Changelog
 
+### qol/pitch-practice (based on qol/vocal-lane-view)
+
+**Pitch practice mode: sing target pitches and learn to stay inside the scoring band.** Main menu > **Pitch Practice**
+(right under Practice). Everything is built in code as an overlay canvas, so no scene or prefab changed; the menu entry
+is a runtime clone of the Practice button.
+
+- **Setup:** singer (any active profile with a bound microphone), difficulty Easy/Medium/Hard/Expert (the band shown
+  next to it is that profile's engine preset, built with `VocalsPreset.Create`, so Casual/Precision/custom presets
+  count), exercise, hold time (default 1.0 s), reference tone on/off. Choices are remembered until the game closes.
+  - **Random Notes:** 8/12/16/24 notes from Low (G2–G3), Mid (C3–E4), High (A3–C5) or Wide (G2–C5), never the same
+    note twice in a row.
+  - **Scale Walk:** the major scale up and back down from a root note (E2–C5).
+  - **Intervals:** root and root + interval (minor 2nd to octave), alternating.
+- **Practice screen:** a vertical lane showing the target ±7 semitones. The target is drawn like `qol/vocal-pitch-band`
+  draws notes: dim outer band ±`PitchWindow`, solid stripe ±`PitchWindowPerfect`, harmony-1 colour. Pitch labels come
+  from the lane-view helpers (`VocalTrack.GetPitchLabelLevel` / `GetPitchLabelText`). The sung pitch is a needle plus a
+  3-second trail, **folded into the target's octave** exactly as the engine ignores octaves
+  (`min(mod(sang-target,12), mod(target-sang,12))`), coloured green (full credit), yellow (partial) or red (out).
+  A readout shows cents off ("+23¢") and the zone, with the partial credit percentage.
+- **Clearing a note:** each mic update (40 ms) adds `credit × 40 ms` to the note's hold time, where credit is the
+  engine's: 1 inside the perfect window, a linear ramp to 0 at the window edge, 0 outside. The time is cumulative per
+  note (drifting out pauses it, it doesn't reset). Reaching the hold time clears the note and the next one starts.
+- **Reference tone:** a 1 s soft synth tone (fundamental plus a little 2nd/3rd harmonic) before each note, synthesized
+  into an in-memory WAV and played through `GlobalAudioHandler.LoadCustomFile`, the calibrator's path (Unity audio is
+  disabled in this project). The mic is ignored while it plays and for 0.3 s after, so the speaker can't score.
+  Yellow replays it, Blue skips the note, Red ends the session.
+- **Summary:** notes cleared / total, skipped, average pitch error in cents (all voiced frames while singing),
+  time in full credit, partial credit and out of band, session length. Green practises again with the same settings,
+  Red goes back to setup; Red on setup returns to the main menu.
+- **Mic:** the profile's bound `MicDevice` through `MicInputContext` (the class `VocalsPlayer` uses), so the pitch
+  detector, mic sensitivity setting and monitoring are the same as in a song. Leaving the practice screen stops the
+  device's pitch output and clears its queue; the device itself stays bound to the profile.
+
+Known limits:
+- Players with a mic must already be signed in (active profiles). There is no device picker in this screen.
+- The overlay uses TextMeshPro's default font (Liberation Sans), not the menu font.
+- No microphone latency compensation: the trail shows the pitch when its frame arrives.
+
+Files: `Assets/Script/Menu/PitchPractice/PitchPracticeMenu.cs` (new: screens, navigation, mic and scoring loop),
+`PitchPracticeLane.cs` (new: the lane), `PitchPracticeExercise.cs` (new: targets and the engine's credit rule),
+`PitchPracticeTone.cs` (new: reference tone), `Assets/Script/Menu/Main/MainMenu.cs` (menu entry),
+`Menu/Navigation/NavigatableButton.cs` (`ReplaceOnClickEvent`), `Menu/Navigation/NavigationGroup.cs`
+(`InsertNavigatableAfter`), `en-US.json`.
+
 ### qol/vocal-lane-view (based on qol/vocal-pitch-band)
 
 **Bigger vocal notes: lane height, pitch zoom and pitch labels, with a live preview.** All new settings are in

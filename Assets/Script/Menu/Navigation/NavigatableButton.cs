@@ -31,5 +31,15 @@ namespace YARG.Menu.Navigation
             _onClick.RemoveAllListeners();
             _onClick.AddListener(a);
         }
+
+        /// <summary>
+        /// Like <see cref="SetOnClickEvent"/>, but also drops the click handlers serialized in the prefab.
+        /// Used when a menu button is cloned at runtime to make a new entry.
+        /// </summary>
+        public void ReplaceOnClickEvent(UnityAction a)
+        {
+            _onClick = new Button.ButtonClickedEvent();
+            _onClick.AddListener(a);
+        }
     }
 }
