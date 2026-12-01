@@ -300,7 +300,52 @@
                 "Credits": "Credits",
                 "Exit": "Exit"
             },
-            "GoToCurrentlyPlaying": "Go To Currently Playing"
+            "GoToCurrentlyPlaying": "Go To Currently Playing",
+            "DownloadSongs": "Download Songs"
+        },
+        "Downloads": {
+            "SearchTitle": "Search {0} for charts (song, artist or charter)",
+            "Newest": "Newest",
+            "Search": "Search",
+            "Searching": "Searching {0}...",
+            "NewestQuery": "Newest charts",
+            "ResultsTitle": "{0}: page {1} of {2} ({3} charts)",
+            "NoResults": "No charts found.",
+            "PreviousPage": "< Previous Page",
+            "NextPage": "Next Page >",
+            "NewSearch": "New Search...",
+            "InstrumentFilter": "Instrument: {0}",
+            "Instrument": {
+                "Any": "Any",
+                "Guitar": "Guitar",
+                "Bass": "Bass",
+                "Drums": "Drums",
+                "Keys": "Keys"
+            },
+            "Part": {
+                "Guitar": "G",
+                "Bass": "B",
+                "Drums": "D",
+                "Keys": "K",
+                "Vocals": "V"
+            },
+            "ByCharter": "by {0}",
+            "InLibrary": "IN LIBRARY",
+            "OtherChartInLibrary": "OTHER CHART IN LIBRARY",
+            "ChooseFolderTitle": "Save \"{0}\" to:",
+            "LastUsed": "(last used)",
+            "Browse": "Browse...",
+            "FolderMissing": "That folder no longer exists:\n{0}",
+            "ExistsTitle": "File Already Exists",
+            "ExistsMessage": "{0} is already in that folder. Replace it?",
+            "Replace": "Replace",
+            "DownloadingTitle": "Downloading",
+            "Downloaded": "Downloaded {0}",
+            "NotInSongFolders": "{0} is not one of your song folders, so YARG won't scan it. Add it in Settings.",
+            "Cancelled": "Download cancelled",
+            "ErrorTitle": "Download Songs",
+            "UnexpectedError": "Unexpected error: {0}",
+            "RescanFailed": "Couldn't rescan songs: {0}"
         },
         "MusicLibrary": {
             "Name": "Music Library",
@@ -328,6 +373,7 @@
                     "RandomSong": "Random Song",
                     "BackToTop": "Back to Top",
                     "ScanSongs": "Scan Songs",
+                    "DownloadSongs": "Download Songs...",
                     "SortBy": "Sort By: {0}",
                     "GoToSection": "Go To Section...",
                     "AddToFavorites": "Add To Favorites",

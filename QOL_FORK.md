@@ -93,6 +93,43 @@ These QoL changes avoid touching `.unity`/`.prefab` files where possible.
 
 ## Changelog
 
+### qol/chart-downloads (based on qol/vocal-pitch-band)
+
+**Search and download community charts in game.** Charts come from the Encore index (enchor.us), the same one the
+open-source downloader Bridge uses.
+
+- **Where:** Main menu, **Blue / key 4 "Download Songs"** in the help bar (also clickable). In the music library:
+  **More Options (Orange) > Download Songs...**.
+- **Search:** type a song, artist or charter and press Enter (or *Search*); *Newest* lists the newest charts. Results
+  are paged 25 at a time and show name, artist, charter, length and per-part difficulty (G/B/D/K/V). *Instrument*
+  filters server-side by Guitar/Bass/Drums/Keys (Encore can't filter by vocals). Everything is keyboard-, controller-
+  and mouse-navigable. Results scroll to follow the selection.
+- **Already in library:** marked `IN LIBRARY` (same artist + song + charter) or `OTHER CHART IN LIBRARY` (same artist
+  + song). This is a name match: YARG's song hash is a SHA-1 of the notes file and Encore's `md5` is a different 16-byte
+  hash (it isn't even the MD5 of the .sng), so hashes can't be compared. Case, accents, punctuation and rich text
+  are ignored.
+- **Download:** pick the folder: the last-used one first, then your configured song folders, or *Browse...*
+  (YARG's in-game folder browser). The last choice is remembered (`LastChartDownloadFolder` in settings). The `.sng`
+  is downloaded to `<name>.sng.part`, checked (HTTP 200, Content-Length matches, `SNGPKG` header), then moved to
+  `Artist - Name (Charter).sng`. If that file exists you're asked before it's replaced. Charts with a video background
+  are fetched as `_novideo` to save space. Progress is shown and the download can be cancelled.
+- **Library refresh:** when you close the downloader after at least one download, YARG runs the normal full song scan
+  (the same as *Scan Songs*). The scan reuses cached entries, so only new files are parsed. YARG has no partial
+  refresh, and its quick scan only re-reads the cache file, so it wouldn't find new files. If you saved to a folder
+  outside your song folders, a warning toast says so.
+- **Politeness:** plain `User-Agent: YARG-QoL-Fork`, `source: "api"` (Encore's tag for API clients; we never
+  claim to be Bridge or the website). Search runs only on submit, one request or download at a time, nothing is
+  prefetched, and retries are limited to 2 (2 s and 4 s backoff) on connection errors, 5xx or 429.
+- **Sources are pluggable:** `IChartSource` (`SearchAsync` / `DownloadAsync`) with one implementation,
+  `EncoreChartSource`. Your own generated charts can be a second source later.
+
+Files: `Assets/Script/Downloads/*` (source interface, Encore protocol/client, naming, library index),
+`Assets/Script/Menu/Downloads/ChartDownloadMenu.cs` (dialog flow), `Menu/Main/MainMenu.cs` and
+`Menu/MusicLibrary/PopupMenu.cs` (entries), `Menu/Common/Dialogs/ListDialog.cs` (navigatable list buttons and
+scroll-follow, which stock list dialogs lacked), small hooks in `Dialog.cs`, `RenameDialog.cs`,
+`NavigatableBehaviour.cs` and `FileExplorerHelper.cs` (folder-browser cancel callback),
+`SettingsManager.Settings.cs` and `en-US.json`. No scene or prefab changes.
+
 ### qol/vocal-pitch-band (based on v0.15.0)
 
 **Vocal notes drawn as the true pitch hit window.** Stock YARG draws every vocal note 1.5 semitones thick, no matter

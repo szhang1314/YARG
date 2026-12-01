@@ -34,6 +34,18 @@ namespace YARG.Menu.Navigation
                 NavigationGroup.RemoveNavigatable(this);
         }
 
+        /// <summary>
+        /// For navigatables added from code. Call before the object's Awake runs (e.g. while it is inactive).
+        /// </summary>
+        public void SetSelectedVisual(GameObject selectedVisual)
+        {
+            _selectedVisual = selectedVisual;
+            if (_selectedVisual != null)
+            {
+                _selectedVisual.SetActive(Selected);
+            }
+        }
+
         public void SetSelected(bool selected, SelectionOrigin selectionOrigin)
         {
             if (Selected == selected) return;

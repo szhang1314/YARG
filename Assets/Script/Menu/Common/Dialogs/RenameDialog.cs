@@ -11,6 +11,8 @@ namespace YARG.Menu.Dialogs
 
         public Action<string> RenameAction;
 
+        public TMP_InputField InputField => _inputField;
+
         public override void Submit()
         {
             if (string.IsNullOrEmpty(_inputField.text)) return;

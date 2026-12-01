@@ -1,6 +1,7 @@
 using TMPro;
 using UnityEngine;
 using YARG.Core.Input;
+using YARG.Menu.Downloads;
 using YARG.Menu.MusicLibrary;
 using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
@@ -49,7 +50,8 @@ namespace YARG.Menu.Main
                 NavigationScheme.Entry.NavigateSelect,
                 NavigationScheme.Entry.NavigateUp,
                 NavigationScheme.Entry.NavigateDown,
-                new NavigationScheme.Entry(MenuAction.Select, "Menu.Main.GoToCurrentlyPlaying", CurrentlyPlaying)
+                new NavigationScheme.Entry(MenuAction.Select, "Menu.Main.GoToCurrentlyPlaying", CurrentlyPlaying),
+                new NavigationScheme.Entry(MenuAction.Blue, "Menu.Main.DownloadSongs", DownloadSongs)
             }, true));
         }
 
@@ -80,6 +82,11 @@ namespace YARG.Menu.Main
             MusicLibraryMenu.LibraryMode = MusicLibraryMode.Practice;
 
             menu.gameObject.SetActive(true);
+        }
+
+        public void DownloadSongs()
+        {
+            ChartDownloadMenu.Open(ChartDownloadMenu.RefreshLibraryWithLoadingScreen);
         }
 
         public void Profiles()
