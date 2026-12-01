@@ -24,7 +24,7 @@ namespace YARG.Menu.ProfileList
 {
     // This will be cleaned up when we add the new profile overview screen
 
-    public class ProfileSidebar : MonoBehaviour
+    public partial class ProfileSidebar : MonoBehaviour
     {
         private const string NUMBER_FORMAT = "0.0###";
 
@@ -182,6 +182,9 @@ namespace YARG.Menu.ProfileList
                 _openLaneDisplayTypesByIndex.Add(openLaneDisplayType);
                 _openLaneDisplayTypeDropdown.options.Add(new(openLaneDisplayType.ToLocalizedName()));
             }
+
+            // QoL: note skin dropdown (rescans the skin folders)
+            PopulateNoteSkinOptions();
         }
 
         private void RemoveUnusedDropdownOptions(YargProfile profile)
@@ -269,6 +272,7 @@ namespace YARG.Menu.ProfileList
                 _starPowerActivationTypesByIndex.IndexOf(profile.StarPowerActivationType));
             _rockMeterPresetDropdown.SetValueWithoutNotify(
                 _rockmeterPresetsByIndex.IndexOf(profile.RockMeterPreset));
+            UpdateNoteSkinValue();
 
             // Show the proper name container (hide the editing version)
             _nameContainer.SetActive(true);
@@ -323,6 +327,9 @@ namespace YARG.Menu.ProfileList
                     }
                 }
             }
+
+            // QoL: the note skin row follows the theme row
+            UpdateNoteSkinRowVisibility();
         }
 
         public void HideContents()

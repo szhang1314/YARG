@@ -748,7 +748,11 @@
             "AddBot": "Add Bot",
             "AddProfile": "Add Profile",
             "Bots" : "Bots",
-            "Players" : "Players"
+            "Players" : "Players",
+            "NoteSkin": "Note Skin",
+            "NoteSkinTheme": "Default (theme)",
+            "NoteSkinExample": "(example)",
+            "NoteSkinMissing": "(missing)"
         },
         "ScoreScreen" : {
             "BandScoreNotSaved" : "Score not saved",

@@ -343,8 +343,11 @@ namespace YARG.Gameplay.Player
 
             var style = VisualStyleHelpers.GetVisualStyle(gameMode, instrument);
 
+            // QoL note skins: the profile's chosen image skin (null = the theme's notes)
+            var noteSkin = Themes.NoteSkins.NoteSkinManager.GetSkinForProfile(Player.Profile.Id);
+
             var themePrefab = ThemeManager.Instance.CreateNotePrefabFromTheme(
-                Player.ThemePreset, style, NotePool.Prefab);
+                Player.ThemePreset, style, NotePool.Prefab, noteSkin);
             NotePool.SetPrefabAndReset(themePrefab);
         }
 

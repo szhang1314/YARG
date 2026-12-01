@@ -93,6 +93,96 @@ These QoL changes avoid touching `.unity`/`.prefab` files where possible.
 
 ## Changelog
 
+### qol/note-skins (based on qol/all)
+
+**Custom note skins: play with your own gem images.** Drop PNGs into a folder, pick the folder per profile, and those
+images replace the theme's note models gem type by gem type. Anything the folder doesn't have keeps the selected
+theme's model, so a partial skin works.
+
+- **Folder:** `<persistent data>/custom/noteSkins/<SkinName>/`, e.g. for a Test Build
+  `%USERPROFILE%\AppData\LocalLow\YARC\YARG\dev\custom\noteSkins\My Skin\` (`release\` for a plain build). The folder
+  is created on first use. Images: `.png` (preferred), `.jpg`/`.jpeg`. File names are case-insensitive.
+- **Setting:** Profiles menu, sidebar, **Note Skin** (right under Note Theme): `Default (theme)` or a folder name.
+  Per profile, like the theme. The folders are rescanned every time the sidebar opens or shows a profile, and a skin
+  whose files changed is reloaded at the next song. The choice is stored in
+  `<persistent data>/noteSkinSelections.json` (profile id -> folder name), not in the profile itself: `YargProfile`
+  lives in the YARG.Core submodule, which this fork doesn't modify. Hidden for Vocals and Pro Keys.
+- **Clone Hero naming:** there isn't a Clone Hero note skin format to copy. Clone Hero's own docs list highways,
+  backgrounds, icons and colour profiles as custom content, but no notes
+  (https://wiki.clonehero.net/books/clone-hero-manual/page/other-custom-content), and the v1.1 changelogs only mention
+  rebuilt built-in textures (https://clonehero.net/2026/04/30/ch-v1.1-release.html). "CH note skins" in the community
+  replace the game's internal texture atlases (e.g. `fiveFretAtlas.png` through the third-party
+  https://github.com/sergioadair/Cool-Mod-For-CloneHero), with no per-gem files and no documented layout. So the
+  names below are this fork's own, using Clone Hero's lane colour names. Cutting single gems out of a CH atlas
+  and naming them this way works.
+- **File names** (`<c>` = `green`, `red`, `yellow`, `blue`, `orange`. Each lookup tries the names left to right and
+  uses the first file that exists; if none exists, that gem uses the theme model):
+
+  | Gem | Five-fret guitar / bass, 5-lane keys | Drums (4-lane / pro / 5-lane) |
+  |-----|------|------|
+  | Strum note / drum pad | `<c>`, `note` | `<c>`, `note` |
+  | HOPO | `<c>_hopo`, `hopo` | |
+  | Tap | `<c>_tap`, `tap` | |
+  | Open note (full width) | `open` | |
+  | Open HOPO/tap (full width) | `open_hopo` | |
+  | Cymbal | | `<c>_cymbal`, `cymbal` |
+  | Accent / ghost tom | | `<c>_accent`, `accent` / `<c>_ghost`, `ghost`, then the pad names |
+  | Accent / ghost cymbal | | `<c>_cymbal_accent`, `cymbal_accent` / `<c>_cymbal_ghost`, `cymbal_ghost`, then the cymbal names |
+  | Kick (full-width bar) | | `kick` |
+  | Kick in a dedicated kick lane | | `kick_lane` |
+  | Star power version of any image | add `_sp`: `green_sp`, `green_hopo_sp`, `open_sp`, `red_cymbal_sp`, `kick_sp`, ... | |
+
+  Drum colours follow the colour profile's pads: 4-lane red/yellow/blue/green (cymbals use the same colour names),
+  5-lane red/yellow/blue/orange/green. Five-fret and keys share the same images. Wildcard notes, 6-fret and pro keys
+  always use the theme.
+- **Colours:** a lane image (`green.png`) is drawn as-is unless `tint = true`. A generic image (`note.png`, `hopo.png`,
+  `cymbal.png`, ...) is meant to be grey/white and is always multiplied by the colour profile's note colour, so one
+  image can cover every lane. A star power note uses its `_sp` image if there is one; otherwise the normal image is
+  multiplied by the profile's star power colour. Missed notes take the miss colour (tinted) or are greyed (untinted).
+  Drum activation notes pulse only when tinted.
+- **skin.ini** (optional, in the skin folder; `key = value`, `;` comments, sections ignored):
+
+  | Key | Default | Meaning |
+  |-----|---------|---------|
+  | `tint` | `false` | multiply lane images by the colour profile's note colours |
+  | `scale` | `1.0` | gem size multiplier (0.1-3) |
+  | `orientation` | `camera` | `camera`: stand up parallel to the screen (Clone Hero's sprite look); `flat`: lie on the highway, image top pointing down the track |
+  | `sustain_<c>` | (theme) | sustain colour for a lane, `#RRGGBB`, e.g. `sustain_green = #28C83C` (five-fret and keys; not while star power is shown, not when missed) |
+
+- **Size:** gems are 90% of a lane wide (times `scale`), open notes and kicks 95% of the highway; the height follows each
+  image's aspect ratio. So a 128x128 image gives a round gem, and a 1024x80 image a thin bar.
+- **Rendering:** the theme prefab is built as before and a textured quad is added next to the model inside each note
+  group (`NoteSkinQuad`). When a pooled note spawns, its element picks the lane (the colour profile's fret index) and
+  the note group shows either the quad or the theme model. The quad is tilted by the track camera's pitch so it faces
+  the screen, and lifted so its bottom edge sits on the highway; that is computed when the note appears, not every frame.
+  Shader `Assets/Resources/NoteSkinUnlit.shader` (`YARG/NoteSkinUnlit`): unlit, alpha-blended, `Cull Off`, no depth
+  write, queue Transparent+10, `_MainTex * _Color`. It uses `highways.hlsl`'s `YargTransformWorldToHClip`, like the
+  other highway shaders, so gems follow the per-highway cameras, curvature and the far-end fade.
+- **Performance:** each image is loaded once per skin (`Texture2D.LoadImage`, mipmapped, then made GPU-only) with one
+  shared material. Tints go through a `MaterialPropertyBlock` and are only set when they change. The note prefab is
+  built once per theme+style+skin and cached by `ThemeManager` like theme prefabs; pooled notes copy it, so nothing
+  is allocated per note. The quad mesh is shared.
+- **Models:** not supported. `.obj` files are ignored. Images only.
+- **Example skin:** `Assets/StreamingAssets/noteSkins/Example Circles/`, generated by
+  `python tools/make_example_note_skin.py` (Pillow): outlined circles per colour, HOPO (white ring), tap (dark centre),
+  `_sp` strum gems (cyan with a coloured ring), diamond cymbals, open and kick bars, and a commented `skin.ini`. It shows
+  in the dropdown as **Example Circles (example)** with no download needed. A user folder with the same name replaces it.
+  Accents/ghosts fall back to the pad images, and HOPO/tap/cymbal star power to the tinted normal image, so the
+  fallbacks get exercised too.
+
+Known limits:
+- The settings menu's highway preview still shows the theme's notes.
+- Changing a skin's files during a song takes effect at the next song.
+- The skin choice is stored by profile id, so it stays with a profile on this machine only and isn't exported with it.
+
+Files: `Assets/Script/Themes/NoteSkins/NoteSkin.cs` and `NoteSkinManager.cs` (new),
+`Assets/Script/Gameplay/Visuals/TrackElements/NoteSkinQuad.cs` and `INoteSkinTarget.cs` (new), `NoteGroup.cs`,
+`NoteElement.cs`, `Guitar/FiveFretGuitarNoteElement.cs`, `Drums/FourLaneDrumsNoteElement.cs`,
+`Drums/FiveLaneDrumsNoteElement.cs`, `FiveLaneKeys/FiveLaneKeysNoteElement.cs`, `Themes/ThemeManager.cs`,
+`Gameplay/Player/TrackPlayer.cs`, `Menu/ProfileList/ProfileSidebar.cs` + `ProfileSidebar.NoteSkins.cs` (new; the row
+is a runtime copy of the theme row, so no prefab change), `Assets/Resources/NoteSkinUnlit.shader` (new),
+`Assets/StreamingAssets/noteSkins/Example Circles/*` (new), `tools/make_example_note_skin.py` (new), `en-US.json`.
+
 ### qol/recommendations (based on qol/all)
 
 **Per-profile song recommendations at the top of the music library, and a profile switch in song select.** Stock
