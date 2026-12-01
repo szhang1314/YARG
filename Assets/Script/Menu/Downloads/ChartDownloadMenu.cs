@@ -101,7 +101,9 @@ namespace YARG.Menu.Downloads
 
         private static ChartDownloadMenu _instance;
 
-        private readonly IChartSource _source = new EncoreChartSource();
+        /// <summary>The searchable sources, one tab each; the Packs tab comes after them.</summary>
+        private readonly IChartSource[] _sources = { new EncoreChartSource(), new RhythmVerseChartSource() };
+        private int _tab;
         private ChartDownloadQueue _queue;
         private ChartLibraryIndex _library = new();
         private Func<UniTask> _refreshLibrary;
@@ -110,6 +112,8 @@ namespace YARG.Menu.Downloads
 
         // Search state
         private ChartSearchQuery _query = new();
+        /// <summary>The source the shown results came from.</summary>
+        private IChartSource _searchSource;
         private ChartSearchPage _lastPage;
         private CancellationTokenSource _searchCts;
         private bool _searching;
@@ -119,6 +123,7 @@ namespace YARG.Menu.Downloads
         // Filters
         private ChartInstrumentFilter _instrument = ChartInstrumentFilter.Any;
         private ChartTextField _textField = ChartTextField.Any;
+        private ChartSort _sort = ChartSort.Default;
         private int? _minDifficulty;
         private int? _maxDifficulty;
         private int _lengthIndex;
@@ -135,7 +140,11 @@ namespace YARG.Menu.Downloads
         private int _lastFilterIndex;
 
         // UI
+        private readonly List<(Button Button, TextMeshProUGUI Label)> _tabButtons = new();
         private TMP_InputField _searchInput;
+        private GameObject _filterRow;
+        private GameObject _searchBody;
+        private ChartPacksPanel _packs;
         private NavigationGroup _filterGroup;
         private readonly List<TextMeshProUGUI> _chipLabels = new();
         private TextMeshProUGUI _resultsStatus;
@@ -153,6 +162,8 @@ namespace YARG.Menu.Downloads
         private TextMeshProUGUI _folderLabel;
         private Button _downloadButton;
         private TextMeshProUGUI _downloadLabel;
+        private Button _browserButton;
+        private TextMeshProUGUI _browserLabel;
         private TextMeshProUGUI _downloadState;
         private TextMeshProUGUI _queueTitle;
         private readonly QueueSlot[] _queueSlots = new QueueSlot[QUEUE_SLOTS];
@@ -252,7 +263,11 @@ namespace YARG.Menu.Downloads
             _schemePushed = true;
             _schemeDirty = false;
 
-            if (_lastPage == null && !_searching)
+            if (OnPacksTab)
+            {
+                _packs.EnsureLoaded();
+            }
+            else if (_lastPage == null && !_searching)
             {
                 StartSearch();
             }
@@ -307,11 +322,19 @@ namespace YARG.Menu.Downloads
 
             if (_pendingSearchAt >= 0f && Time.unscaledTime >= _pendingSearchAt)
             {
-                StartSearch();
+                if (OnPacksTab)
+                {
+                    _pendingSearchAt = -1f;
+                    _packs.EnsureLoaded();
+                }
+                else
+                {
+                    StartSearch();
+                }
             }
 
             // Infinite scroll for the mouse wheel
-            if (!_searching && _searchError == null && _lastPage is { HasNext: true } &&
+            if (!OnPacksTab && !_searching && _searchError == null && _lastPage is { HasNext: true } &&
                 _resultsContent.rect.height > _resultsScroll.viewport.rect.height &&
                 _resultsScroll.verticalNormalizedPosition <= 0.01f)
             {
@@ -364,7 +387,7 @@ namespace YARG.Menu.Downloads
 
         private ChartDownloadQueue CreateQueue()
         {
-            var queue = new ChartDownloadQueue(_source);
+            var queue = new ChartDownloadQueue();
             queue.JobChanged += OnJobChanged;
             return queue;
         }
@@ -375,6 +398,11 @@ namespace YARG.Menu.Downloads
 
         private NavigationScheme BuildScheme()
         {
+            if (OnPacksTab)
+            {
+                return BuildPacksScheme();
+            }
+
             bool results = _focus == Focus.Results;
             var entries = new List<NavigationScheme.Entry>
             {
@@ -393,12 +421,20 @@ namespace YARG.Menu.Downloads
                 entries.Add(new NavigationScheme.Entry(MenuAction.Select, KEY + "CancelDownload", () => Guard(CancelSelected)));
             }
 
+            entries.Add(new NavigationScheme.Entry(MenuAction.Start, KEY + "SwitchSource", () => Guard(() => SwitchTab(1))));
+
             entries.Add(new NavigationScheme.Entry(MenuAction.Up, "Menu.Common.Up",
                 ctx => Guard(() => Move(-1, ctx.IsRepeat))));
             entries.Add(new NavigationScheme.Entry(MenuAction.Down, "Menu.Common.Down",
                 ctx => Guard(() => Move(1, ctx.IsRepeat))));
 
-            if (!results)
+            if (results)
+            {
+                // Left/right switch between sources while browsing results (they adjust filters otherwise)
+                entries.Add(new NavigationScheme.Entry(MenuAction.Left, KEY + "SwitchSource", () => Guard(() => SwitchTab(-1))));
+                entries.Add(new NavigationScheme.Entry(MenuAction.Right, KEY + "SwitchSource", () => Guard(() => SwitchTab(1))));
+            }
+            else
             {
                 entries.Add(new NavigationScheme.Entry(MenuAction.Left, KEY + "ChangeFilter", () => Guard(() => AdjustFilter(-1))));
                 entries.Add(new NavigationScheme.Entry(MenuAction.Right, KEY + "ChangeFilter", () => Guard(() => AdjustFilter(1))));
@@ -406,6 +442,94 @@ namespace YARG.Menu.Downloads
 
             return new NavigationScheme(entries, null);
         }
+
+        private NavigationScheme BuildPacksScheme()
+        {
+            var entries = new List<NavigationScheme.Entry>
+            {
+                new(MenuAction.Green, KEY + "OpenInBrowser", () => Guard(_packs.OpenSelected)),
+                new(MenuAction.Red, "Menu.Common.Back", () => Guard(Back)),
+                new(MenuAction.Yellow, KEY + "SearchAction", () => Guard(FocusSearchField)),
+                new(MenuAction.Blue, KEY + "Packs.NextSection", () => Guard(() => _packs.JumpSection(1))),
+                new(MenuAction.Orange, KEY + "Packs.OpenSheet", () => Guard(_packs.OpenSheet)),
+                new(MenuAction.Select, KEY + "Packs.Reload", () => Guard(_packs.Reload)),
+                new(MenuAction.Start, KEY + "SwitchSource", () => Guard(() => SwitchTab(1))),
+                new(MenuAction.Up, "Menu.Common.Up", ctx => Guard(() => _packs.Move(-1, ctx.IsRepeat))),
+                new(MenuAction.Down, "Menu.Common.Down", ctx => Guard(() => _packs.Move(1, ctx.IsRepeat))),
+                new(MenuAction.Left, KEY + "SwitchSource", () => Guard(() => SwitchTab(-1))),
+                new(MenuAction.Right, KEY + "SwitchSource", () => Guard(() => SwitchTab(1))),
+            };
+
+            return new NavigationScheme(entries, null);
+        }
+
+        #region Tabs
+
+        private int TabCount => _sources.Length + 1;
+        private bool OnPacksTab => _tab == _sources.Length;
+
+        /// <summary>The searchable source of the current tab (null on the Packs tab).</summary>
+        private IChartSource CurrentSource => OnPacksTab ? null : _sources[_tab];
+
+        private void SwitchTab(int direction)
+        {
+            SelectTab(Wrap(_tab + direction, TabCount));
+        }
+
+        private void SelectTab(int tab)
+        {
+            if (tab == _tab) return;
+
+            _tab = tab;
+            SetFocus(Focus.Results);
+            ApplyTab();
+
+            if (!OnPacksTab)
+            {
+                // Results of the other source would be misleading; show the new ones once tabs stop changing
+                _searchCts?.Cancel();
+                _query = BuildQuery();
+                _searchSource = CurrentSource;
+                _lastPage = null;
+                _searchError = null;
+                ClearResults();
+                _resultsStatus.text = Localize.KeyFormat(KEY + "Searching", _searchSource.Name);
+            }
+
+            _pendingSearchAt = Time.unscaledTime + FILTER_SEARCH_DELAY;
+            _schemeDirty = true;
+        }
+
+        /// <summary>Shows the panels, chips and tab highlight of the current tab.</summary>
+        private void ApplyTab()
+        {
+            bool packs = OnPacksTab;
+            _filterRow.SetActive(!packs);
+            _searchBody.SetActive(!packs);
+            _packs.gameObject.SetActive(packs);
+
+            if (packs)
+            {
+                _filterGroup.ClearSelection();
+                _packs.SetFilter(_searchInput.text);
+            }
+
+            if (_searchInput.placeholder is TMP_Text placeholder)
+            {
+                placeholder.text = Localize.Key(KEY + (packs ? "Packs.FilterPlaceholder" : "SearchPlaceholder"));
+            }
+
+            for (int i = 0; i < _tabButtons.Count; i++)
+            {
+                var (button, label) = _tabButtons[i];
+                DownloadMenuUi.SetButtonColor(button, label,
+                    i == _tab ? MenuData.Colors.BrightButton : DownloadMenuUi.ChipColor);
+            }
+
+            UpdateChipLabels();
+        }
+
+        #endregion
 
         private void Guard(Action action)
         {
@@ -603,17 +727,50 @@ namespace YARG.Menu.Downloads
             title.rectTransform.TopStrip(0, 60);
             title.text = Localize.Key(KEY + "Title");
 
-            var source = DownloadMenuUi.Text("Source", root, 22, DownloadMenuUi.DimText,
-                TextAlignmentOptions.MidlineRight);
-            source.rectTransform.TopStrip(0, 60);
-            source.text = Localize.KeyFormat(KEY + "Source", _source.Name);
-
+            BuildTabs(root);
             BuildSearchRow(root);
             BuildFilterRow(root);
 
             var body = DownloadMenuUi.Rect("Body", root).Fill(0, 200, 0, 0);
+            _searchBody = body.gameObject;
             BuildResults(body);
             BuildDetails(body);
+
+            // The Packs tab replaces the filters and the results/details below the search box
+            var packsArea = DownloadMenuUi.Rect("Packs Area", root).Fill(0, 140, 0, 0);
+            _packs = ChartPacksPanel.Create(packsArea);
+            _packs.Clicked += () => SetFocus(Focus.Results);
+
+            ApplyTab();
+        }
+
+        /// <summary>Source tabs, right-aligned on the title row: Encore | RhythmVerse | Packs.</summary>
+        private void BuildTabs(RectTransform root)
+        {
+            var row = DownloadMenuUi.Rect("Tabs", root);
+            row.anchorMin = new Vector2(1f, 1f);
+            row.anchorMax = new Vector2(1f, 1f);
+            row.pivot = new Vector2(1f, 1f);
+            row.anchoredPosition = new Vector2(0f, -6f);
+            row.sizeDelta = new Vector2(720f, 48f);
+
+            var layout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+            layout.spacing = 8;
+            layout.childAlignment = TextAnchor.MiddleRight;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = true;
+
+            for (int i = 0; i < TabCount; i++)
+            {
+                int tab = i;
+                var button = DownloadMenuUi.Button("Tab " + i, row, DownloadMenuUi.ChipColor, 22,
+                    () => Guard(() => SelectTab(tab)), out var label);
+                DownloadMenuUi.Layout(button, preferredWidth: 220);
+                label.text = i < _sources.Length ? _sources[i].Name : Localize.Key(KEY + "Packs.Tab");
+                _tabButtons.Add((button, label));
+            }
         }
 
         private void BuildSearchRow(RectTransform root)
@@ -629,6 +786,11 @@ namespace YARG.Menu.Downloads
             _searchInput = DownloadMenuUi.InputField("Search Field", row, 26, Localize.Key(KEY + "SearchPlaceholder"));
             DownloadMenuUi.Layout(_searchInput, flexibleWidth: 1);
             _searchInput.onSubmit.AddListener(_ => SubmitSearch());
+            // The packs list filters as you type (locally, no requests)
+            _searchInput.onValueChanged.AddListener(text =>
+            {
+                if (OnPacksTab) _packs.SetFilter(text);
+            });
 
             var button = DownloadMenuUi.Button("Search Button", row, MenuData.Colors.BrightButton, 24, SubmitSearch,
                 out var label);
@@ -639,6 +801,7 @@ namespace YARG.Menu.Downloads
         private void BuildFilterRow(RectTransform root)
         {
             var row = DownloadMenuUi.Rect("Filter Row", root).TopStrip(140, 46);
+            _filterRow = row.gameObject;
             var layout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
             layout.spacing = 10;
             layout.childControlWidth = true;
@@ -653,9 +816,8 @@ namespace YARG.Menu.Downloads
             AddChip(row, 290, AdjustMinDifficulty);
             AddChip(row, 290, AdjustMaxDifficulty);
             AddChip(row, 260, AdjustLength);
-            AddChip(row, 280, AdjustTextField);
-
-            UpdateChipLabels();
+            // "Search in" for Encore, "Sort" for RhythmVerse (it searches every field at once)
+            AddChip(row, 280, AdjustLastChip);
         }
 
         private void AddChip(RectTransform row, float width, Action<int> adjust)
@@ -749,10 +911,16 @@ namespace YARG.Menu.Downloads
 
             _downloadButton = DownloadMenuUi.Button("Download", right, colors.ConfirmButton, 26,
                 () => Guard(OnDownloadButton), out _downloadLabel);
-            ((RectTransform) _downloadButton.transform).TopLeft(20, 438, 300, 56);
+            ((RectTransform) _downloadButton.transform).TopLeft(20, 438, 250, 56);
 
-            _downloadState = DownloadMenuUi.Text("Download State", right, 20, DownloadMenuUi.DimText);
-            _downloadState.rectTransform.TopStrip(438, 56, 340, 20);
+            // Hosts the game can't download from (and any chart's page), in the system browser
+            _browserButton = DownloadMenuUi.Button("Open in Browser", right, colors.BrightButton, 20,
+                () => Guard(OnBrowserButton), out _browserLabel);
+            ((RectTransform) _browserButton.transform).TopLeft(280, 438, 200, 56);
+
+            _downloadState = DownloadMenuUi.Text("Download State", right, 17, DownloadMenuUi.DimText);
+            _downloadState.rectTransform.TopStrip(434, 64, 494, 16);
+            _downloadState.textWrappingMode = TextWrappingModes.Normal;
 
             BuildQueue(right);
         }
@@ -861,8 +1029,41 @@ namespace YARG.Menu.Downloads
                 _maxDifficulty?.ToString() ?? any);
             _chipLabels[3].text = Localize.KeyFormat(KEY + "FilterLength",
                 Localize.Key(KEY + "LengthRange." + LengthPresets[_lengthIndex].Key));
-            _chipLabels[4].text = Localize.KeyFormat(KEY + "FilterTextField",
-                Localize.Key(KEY + "TextField." + _textField));
+            _chipLabels[4].text = LastChipIsSort
+                ? Localize.KeyFormat(KEY + "FilterSort", Localize.Key(KEY + "Sort." + EffectiveSort))
+                : Localize.KeyFormat(KEY + "FilterTextField", Localize.Key(KEY + "TextField." + _textField));
+        }
+
+        /// <summary>Sources with sort options (RhythmVerse) search every field, so the chip sorts instead.</summary>
+        private bool LastChipIsSort => CurrentSource is { Sorts: { Count: > 1 } };
+
+        private ChartSort EffectiveSort =>
+            CurrentSource != null && Contains(CurrentSource.Sorts, _sort) ? _sort : ChartSort.Default;
+
+        private void AdjustLastChip(int direction)
+        {
+            if (LastChipIsSort)
+            {
+                var sorts = CurrentSource.Sorts;
+                int index = Math.Max(0, IndexOf(sorts, EffectiveSort));
+                _sort = sorts[Wrap(index + direction, sorts.Count)];
+                OnFilterChanged();
+            }
+            else
+            {
+                AdjustTextField(direction);
+            }
+        }
+
+        private static bool Contains<T>(IReadOnlyList<T> list, T value) => IndexOf(list, value) >= 0;
+
+        private static int IndexOf<T>(IReadOnlyList<T> list, T value)
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (EqualityComparer<T>.Default.Equals(list[i], value)) return i;
+            }
+            return -1;
         }
 
         private void AdjustFilter(int direction)
@@ -881,7 +1082,11 @@ namespace YARG.Menu.Downloads
 
         private void AdjustTextField(int direction)
         {
-            _textField = Cycle(TextFieldCycle, _textField, direction);
+            var fields = CurrentSource?.TextFields;
+            do
+            {
+                _textField = Cycle(TextFieldCycle, _textField, direction);
+            } while (fields is { Count: > 0 } && !Contains(fields, _textField) && _textField != ChartTextField.Any);
             OnFilterChanged();
         }
 
@@ -943,10 +1148,13 @@ namespace YARG.Menu.Downloads
         private ChartSearchQuery BuildQuery()
         {
             var length = LengthPresets[_lengthIndex];
+            var source = CurrentSource;
             return new ChartSearchQuery
             {
                 Text = _searchInput.text?.Trim() ?? string.Empty,
-                TextField = _textField,
+                // Options the source doesn't offer fall back to their defaults
+                TextField = source != null && Contains(source.TextFields, _textField) ? _textField : ChartTextField.Any,
+                Sort = source != null && Contains(source.Sorts, _sort) ? _sort : ChartSort.Default,
                 Instrument = _instrument,
                 MinDifficulty = _minDifficulty,
                 MaxDifficulty = _maxDifficulty,
@@ -961,6 +1169,12 @@ namespace YARG.Menu.Downloads
             if (FileBrowser.IsOpen || DialogManager.Instance.IsDialogShowing) return;
 
             _searchInput.DeactivateInputField();
+            if (OnPacksTab)
+            {
+                _packs.SetFilter(_searchInput.text);
+                return;
+            }
+
             StartSearch();
             SetFocus(Focus.Results);
         }
@@ -968,11 +1182,13 @@ namespace YARG.Menu.Downloads
         private void StartSearch()
         {
             _pendingSearchAt = -1f;
+            if (OnPacksTab) return;
 
             _searchCts?.Cancel();
             _searchCts?.Dispose();
             _searchCts = new CancellationTokenSource();
 
+            _searchSource = CurrentSource;
             _query = BuildQuery();
             _lastPage = null;
             _searchError = null;
@@ -998,13 +1214,13 @@ namespace YARG.Menu.Downloads
 
             try
             {
-                var page = await _source.SearchAsync(query, token);
+                var page = await _searchSource.SearchAsync(query, token);
                 if (token.IsCancellationRequested || this == null) return;
 
                 _lastPage = page;
                 foreach (var chart in page.Charts)
                 {
-                    // Encore sometimes lists the same chart twice
+                    // Sources sometimes list the same chart twice (results come from one source at a time)
                     if (_rowsById.ContainsKey(chart.Id)) continue;
 
                     var row = CreateRow(chart);
@@ -1067,18 +1283,24 @@ namespace YARG.Menu.Downloads
                 return;
             }
 
+            string sourceName = _searchSource?.Name ?? string.Empty;
             if (_lastPage == null)
             {
-                _resultsStatus.text = _searching ? Localize.KeyFormat(KEY + "Searching", _source.Name) : string.Empty;
+                _resultsStatus.text = _searching ? Localize.KeyFormat(KEY + "Searching", sourceName) : string.Empty;
                 return;
             }
 
             var sb = new StringBuilder();
             sb.Append(_lastPage.Found == 0
                 ? Localize.Key(KEY + "NoResults")
-                : Localize.KeyFormat(KEY + "ResultsCount", _lastPage.Found.ToString("N0")));
+                : Localize.KeyFormat(KEY + "ResultsCountFrom", _lastPage.Found.ToString("N0"),
+                    _searchSource?.Website ?? sourceName));
 
-            if (!_query.HasText && !_query.HasRangeFilters && _query.Instrument == ChartInstrumentFilter.Any)
+            if (_query.Sort != ChartSort.Default)
+            {
+                sb.Append("  -  ").Append(Localize.Key(KEY + "SortedBy." + _query.Sort));
+            }
+            else if (!_query.HasText && !_query.HasRangeFilters && _query.Instrument == ChartInstrumentFilter.Any)
             {
                 sb.Append("  -  ").Append(Localize.Key(KEY + "NewestFirst"));
             }
@@ -1088,9 +1310,13 @@ namespace YARG.Menu.Downloads
                 sb.Append("  -  ").Append(Localize.Key(KEY + "LoadingMore"));
             }
 
-            if (EncoreProtocol.RangesIgnored(_query))
+            // Filters the source applied only approximately, or not at all
+            if (_searchSource != null)
             {
-                sb.Append($"\n<color={OTHER_CHART_COLOR}>").Append(Localize.Key(KEY + "RangesIgnored")).Append("</color>");
+                foreach (string note in _searchSource.GetQueryNotes(_query))
+                {
+                    sb.Append($"\n<color={OTHER_CHART_COLOR}>").Append(Localize.Key(KEY + note)).Append("</color>");
+                }
             }
 
             _resultsStatus.text = sb.ToString();
@@ -1127,6 +1353,10 @@ namespace YARG.Menu.Downloads
                 sb.Append(Plain(chart.Charter)).Append("   |   ");
             }
             sb.Append(ChartNaming.FormatLength(chart.LengthMs));
+            if (!chart.CanDownload)
+            {
+                sb.Append("   |   <alpha=#AA>").Append(Localize.Key(KEY + "BrowserOnly")).Append("<alpha=#FF>");
+            }
             if (_library.Match(chart) != LibraryMatch.None)
             {
                 AppendLibraryMark(sb.Append("   |   "), chart);
@@ -1160,8 +1390,16 @@ namespace YARG.Menu.Downloads
                     if (row.Item != null && row.Item.Selected) action = Localize.Key(KEY + "Retry");
                     break;
                 default:
-                    if (row.Item != null && row.Item.Selected) action = Localize.Key(KEY + "Download");
+                    if (row.Item != null && row.Item.Selected)
+                    {
+                        action = Localize.Key(KEY + (chart.CanDownload ? "Download" : "Browser"));
+                    }
                     break;
+            }
+
+            if (job is { State: ChartDownloadState.Done, NeedsManualExtraction: true })
+            {
+                status = $"<color={OTHER_CHART_COLOR}>" + Localize.Key(KEY + "ExtractNeeded") + "</color>";
             }
 
             row.Status.text = status;
@@ -1242,8 +1480,16 @@ namespace YARG.Menu.Downloads
             sb.Append(Localize.KeyFormat(KEY + "Genre", Or(chart.Genre))).Append('\n');
             sb.Append(Localize.KeyFormat(KEY + "Charter", Or(chart.Charter))).Append('\n');
             sb.Append(Localize.KeyFormat(KEY + "Length", ChartNaming.FormatLength(chart.LengthMs))).Append('\n');
-            sb.Append(Localize.KeyFormat(KEY + "Video",
-                Localize.Key(KEY + (chart.HasVideoBackground ? "VideoYes" : "VideoNo")))).Append('\n');
+            if (chart.Source is EncoreChartSource)
+            {
+                // Only Encore reports video backgrounds
+                sb.Append(Localize.KeyFormat(KEY + "Video",
+                    Localize.Key(KEY + (chart.HasVideoBackground ? "VideoYes" : "VideoNo")))).Append('\n');
+            }
+            else
+            {
+                sb.Append(Localize.KeyFormat(KEY + "File", FormatFile(chart))).Append('\n');
+            }
             AppendLibraryMark(sb, chart);
             _info.text = sb.ToString();
 
@@ -1278,6 +1524,23 @@ namespace YARG.Menu.Downloads
             return sb.ToString();
         }
 
+        /// <summary>"Rock Band 3 (CON) - 14.5 MB - dropbox.com", whatever of it is known.</summary>
+        private static string FormatFile(RemoteChart chart)
+        {
+            var parts = new List<string>();
+            if (chart.FormatLabel.Length > 0) parts.Add(Plain(chart.FormatLabel));
+            if (chart.SizeBytes is > 0)
+            {
+                parts.Add((chart.SizeBytes.Value / (1024.0 * 1024.0)).ToString("0.0") + " MB");
+            }
+            parts.Add(chart.Host.Length > 0 ? Plain(chart.Host) : Plain(chart.Source?.Website ?? string.Empty));
+            if (!chart.CanDownload)
+            {
+                parts.Add(Localize.Key(KEY + "BrowserOnly"));
+            }
+            return string.Join("  -  ", parts);
+        }
+
         private void UpdateDownloadButton()
         {
             if (_downloadButton == null) return;
@@ -1287,6 +1550,10 @@ namespace YARG.Menu.Downloads
 
             _downloadButton.interactable = chart != null;
 
+            bool hasPage = chart != null && RhythmVerseLinks.IsWebUrl(chart.BrowserUrl);
+            _browserButton.gameObject.SetActive(hasPage && !(job is { State: ChartDownloadState.Done, NeedsManualExtraction: true }));
+            _browserLabel.text = Localize.Key(KEY + "OpenInBrowser");
+
             string label;
             Color color;
             string state = string.Empty;
@@ -1295,6 +1562,26 @@ namespace YARG.Menu.Downloads
             {
                 label = Localize.Key(KEY + "Download");
                 color = MenuData.Colors.DeactivatedButton;
+            }
+            else if (!chart.CanDownload && job is not { IsPending: true })
+            {
+                // Hosts that need a browser visit (MediaFire, MEGA, folders, store pages): the main action opens it
+                _browserButton.gameObject.SetActive(false);
+                label = Localize.Key(KEY + "OpenInBrowser");
+                color = hasPage ? MenuData.Colors.ConfirmButton : MenuData.Colors.DeactivatedButton;
+                _downloadButton.interactable = hasPage;
+                state = Localize.KeyFormat(KEY + "BrowserOnlyHint",
+                    Plain(chart.Host.Length > 0 ? chart.Host : chart.Source?.Website ?? string.Empty));
+            }
+            else if (job is { State: ChartDownloadState.Done, NeedsManualExtraction: true })
+            {
+                // Saved as .rar/.7z: point at the file so it can be extracted
+                label = Localize.Key(KEY + "DownloadAgain");
+                color = MenuData.Colors.ConfirmButton;
+                _browserButton.gameObject.SetActive(true);
+                _browserLabel.text = Localize.Key(KEY + "ShowFile");
+                state = $"<color={OTHER_CHART_COLOR}>" +
+                    Localize.KeyFormat(KEY + "ExtractHint", Plain(Path.GetFileName(job.FinalPath))) + "</color>";
             }
             else if (job is { IsPending: true })
             {
@@ -1368,7 +1655,8 @@ namespace YARG.Menu.Downloads
                 await UniTask.Delay(TimeSpan.FromSeconds(ART_DELAY), ignoreTimeScale: true,
                     cancellationToken: token);
 
-                var bytes = await _source.GetAlbumArtAsync(chart, token);
+                if (chart.Source == null) return;
+                var bytes = await chart.Source.GetAlbumArtAsync(chart, token);
                 if (token.IsCancellationRequested || this == null) return;
 
                 Texture2D texture = null;
@@ -1440,6 +1728,36 @@ namespace YARG.Menu.Downloads
 
         #region Downloads
 
+        /// <summary>
+        /// Opens <paramref name="url"/> in the system browser; only http(s) links (they come from remote data).
+        /// </summary>
+        public static void OpenInBrowser(string url)
+        {
+            if (!RhythmVerseLinks.IsWebUrl(url))
+            {
+                ToastManager.ToastWarning(Localize.Key(KEY + "NoLink"));
+                return;
+            }
+
+            Application.OpenURL(url.Trim());
+            ToastManager.ToastSuccess(Localize.Key(KEY + "OpenedInBrowser"));
+        }
+
+        private void OnBrowserButton()
+        {
+            var chart = SelectedChart;
+            if (chart == null) return;
+
+            if (_queue.Find(chart) is { State: ChartDownloadState.Done, NeedsManualExtraction: true } job &&
+                File.Exists(job.FinalPath))
+            {
+                FileExplorerHelper.OpenToFile(job.FinalPath);
+                return;
+            }
+
+            OpenInBrowser(chart.BrowserUrl);
+        }
+
         private void OnDownloadButton()
         {
             var chart = SelectedChart;
@@ -1464,6 +1782,12 @@ namespace YARG.Menu.Downloads
                 return;
             }
 
+            if (!chart.CanDownload)
+            {
+                OpenInBrowser(chart.BrowserUrl);
+                return;
+            }
+
             if (string.IsNullOrEmpty(_folder) || !Directory.Exists(_folder))
             {
                 // No usable folder yet: pick one, then download
@@ -1476,8 +1800,10 @@ namespace YARG.Menu.Downloads
 
         private void Enqueue(RemoteChart chart, string folder)
         {
-            string fileName = ChartNaming.MakeFileName(chart);
-            if (!File.Exists(Path.Combine(folder, fileName)))
+            // A .sng file, a CON file, an archive or (for zips) a folder, depending on what the source serves
+            string target = ChartInstaller.GetTargetPath(chart, folder, chart.ExpectedKind);
+            string fileName = Path.GetFileName(target);
+            if (!ChartInstaller.TargetExists(target))
             {
                 _queue.Enqueue(chart, folder);
                 return;
@@ -1514,12 +1840,12 @@ namespace YARG.Menu.Downloads
                 OnJobStateChanged(job);
             }
 
-            if (_rowsById.TryGetValue(job.Chart.Id, out var row))
+            if (_rowsById.TryGetValue(job.Chart.Id, out var row) && ChartDownloadQueue.SameChart(row.Chart, job.Chart))
             {
                 UpdateRow(row);
             }
 
-            if (SelectedChart?.Id == job.Chart.Id)
+            if (ChartDownloadQueue.SameChart(SelectedChart, job.Chart))
             {
                 UpdateDownloadButton();
             }
@@ -1532,6 +1858,13 @@ namespace YARG.Menu.Downloads
             string name = ChartNaming.Clean(job.Chart.Name);
             switch (job.State)
             {
+                case ChartDownloadState.Done when job.NeedsManualExtraction:
+                    // YARG can't read .rar/.7z, and there's no extractor for them in the game
+                    RefreshAllRows();
+                    UpdateDetails();
+                    ToastManager.ToastWarning(Localize.KeyFormat(KEY + "ExtractToast", name,
+                        Path.GetFileName(job.FinalPath)));
+                    break;
                 case ChartDownloadState.Done:
                     _downloadedAny = true;
                     _library.Add(job.Chart);
@@ -1606,6 +1939,8 @@ namespace YARG.Menu.Downloads
                 {
                     ChartDownloadState.Queued      => Localize.Key(KEY + "Queued"),
                     ChartDownloadState.Downloading => Localize.Percent(job.Progress),
+                    ChartDownloadState.Done when job.NeedsManualExtraction =>
+                        $"<color={OTHER_CHART_COLOR}>" + Localize.Key(KEY + "ExtractNeeded") + "</color>",
                     ChartDownloadState.Done        => $"<color={IN_LIBRARY_COLOR}>" + Localize.Key(KEY + "Downloaded") + "</color>",
                     ChartDownloadState.Failed      => $"<color={FAILED_COLOR}>" + Localize.Key(KEY + "Failed") + "</color>",
                     _                              => Localize.Key(KEY + "Cancelled"),

@@ -25,12 +25,40 @@ namespace YARG.Downloads
         Charter,
     }
 
+    /// <summary>Result order. Sources list the ones they support in <see cref="IChartSource.Sorts"/>.</summary>
+    public enum ChartSort
+    {
+        /// <summary>The source's own order: relevance with text, else its default (newest first).</summary>
+        Default,
+        Newest,
+        Downloads,
+        Title,
+        Artist,
+    }
+
+    /// <summary>What a downloaded chart file turned out to be (from its first bytes).</summary>
+    public enum ChartFileKind
+    {
+        Unknown,
+        /// <summary>A .sng package (YARG loads it as is).</summary>
+        Sng,
+        /// <summary>A .zip archive (extracted into a folder).</summary>
+        Zip,
+        /// <summary>A Rock Band CON/LIVE/PIRS package (YARG loads it as is).</summary>
+        Con,
+        /// <summary>A .rar archive (YARG has no extractor: saved for manual extraction).</summary>
+        Rar,
+        /// <summary>A .7z archive (YARG has no extractor: saved for manual extraction).</summary>
+        SevenZip,
+    }
+
     public sealed class ChartSearchQuery
     {
         /// <summary>Free text. Empty means "newest charts".</summary>
         public string Text = string.Empty;
         public ChartTextField TextField = ChartTextField.Any;
         public ChartInstrumentFilter Instrument = ChartInstrumentFilter.Any;
+        public ChartSort Sort = ChartSort.Default;
 
         /// <summary>
         /// Difficulty (intensity, 0-6) range for <see cref="Instrument"/>, or for any part when that is Any.
@@ -77,7 +105,10 @@ namespace YARG.Downloads
     /// </summary>
     public sealed class RemoteChart
     {
-        /// <summary>Source-specific id used to download (Encore: the chart md5).</summary>
+        /// <summary>The source that listed this chart (and downloads it).</summary>
+        public IChartSource Source;
+
+        /// <summary>Source-specific id used to download (Encore: the chart md5; RhythmVerse: the file id).</summary>
         public string Id = string.Empty;
 
         public string Name    = string.Empty;
@@ -87,8 +118,32 @@ namespace YARG.Downloads
         public string Genre   = string.Empty;
         public string Year    = string.Empty;
 
-        /// <summary>Source-specific album art id, or empty if the chart has none.</summary>
+        /// <summary>Source-specific album art id (Encore: an md5; RhythmVerse: the image URL), or empty.</summary>
         public string AlbumArtId = string.Empty;
+
+        /// <summary>
+        /// A file URL the game can download, or null when the chart is only available in a browser (file hosts
+        /// that need a page visit, store pages, folders...). Encore leaves it null and builds its own URL.
+        /// </summary>
+        public string DownloadUrl;
+
+        /// <summary>A web page for the chart or its host, opened by "Open in Browser"; null if there is none.</summary>
+        public string BrowserUrl;
+
+        /// <summary>Whether the game can download this chart itself.</summary>
+        public bool CanDownload = true;
+
+        /// <summary>What the source says the file is; the real kind is checked after downloading.</summary>
+        public ChartFileKind ExpectedKind = ChartFileKind.Sng;
+
+        /// <summary>Short format label, e.g. "Rock Band (CON)"; empty when the source has a single format.</summary>
+        public string FormatLabel = string.Empty;
+
+        /// <summary>Where the file is hosted, e.g. "drive.google.com"; empty when it is the source itself.</summary>
+        public string Host = string.Empty;
+
+        /// <summary>File size in bytes, or null if unknown.</summary>
+        public long? SizeBytes;
 
         /// <summary>Song length in milliseconds, or null if unknown.</summary>
         public long? LengthMs;

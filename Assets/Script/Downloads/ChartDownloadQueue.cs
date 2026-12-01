@@ -20,7 +20,21 @@ namespace YARG.Downloads
     {
         public RemoteChart Chart { get; }
         public string Folder { get; }
-        public string FinalPath { get; }
+
+        /// <summary>
+        /// Where the chart is expected to go (from its expected kind); the player agreed to replace it if it
+        /// existed. See <see cref="ChartInstaller"/>.
+        /// </summary>
+        public string ExpectedPath { get; }
+
+        /// <summary>The installed file or folder once Done (it can differ from the expected one).</summary>
+        public string FinalPath { get; internal set; }
+
+        /// <summary>What the downloaded file turned out to be, once Done.</summary>
+        public ChartFileKind Kind { get; internal set; }
+
+        /// <summary>Done, but saved as a .rar/.7z the player has to extract.</summary>
+        public bool NeedsManualExtraction { get; internal set; }
 
         public ChartDownloadState State { get; internal set; } = ChartDownloadState.Queued;
         /// <summary>0..1 while downloading.</summary>
@@ -32,25 +46,25 @@ namespace YARG.Downloads
 
         internal CancellationTokenSource Cancellation;
 
-        internal ChartDownloadJob(RemoteChart chart, string folder, string finalPath)
+        internal ChartDownloadJob(RemoteChart chart, string folder, string expectedPath)
         {
             Chart = chart;
             Folder = folder;
-            FinalPath = finalPath;
+            ExpectedPath = expectedPath;
+            FinalPath = expectedPath;
         }
     }
 
     /// <summary>
-    /// Downloads charts one at a time, in the order they were queued. Each file is written to
-    /// "&lt;name&gt;.part" and moved into place only once complete and verified, so a song scan never sees a
-    /// half-written chart.
+    /// Downloads charts one at a time, in the order they were queued, whatever source they come from. Each
+    /// file is written to "&lt;name&gt;.part" and installed (moved or extracted, see <see cref="ChartInstaller"/>)
+    /// only once complete and verified, so a song scan never sees a half-written chart.
     /// </summary>
     public sealed class ChartDownloadQueue
     {
         /// <summary>Finished jobs kept for display.</summary>
         private const int KEEP_FINISHED = 20;
 
-        private readonly IChartSource _source;
         private readonly List<ChartDownloadJob> _jobs = new();
         private bool _running;
 
@@ -59,9 +73,10 @@ namespace YARG.Downloads
 
         public IReadOnlyList<ChartDownloadJob> Jobs => _jobs;
 
-        public ChartDownloadQueue(IChartSource source)
+        /// <summary>True when both are the same chart of the same source.</summary>
+        public static bool SameChart(RemoteChart a, RemoteChart b)
         {
-            _source = source;
+            return a != null && b != null && ReferenceEquals(a.Source, b.Source) && a.Id == b.Id;
         }
 
         public int PendingCount
@@ -82,7 +97,7 @@ namespace YARG.Downloads
         {
             for (int i = _jobs.Count - 1; i >= 0; i--)
             {
-                if (_jobs[i].Chart.Id == chart.Id) return _jobs[i];
+                if (SameChart(_jobs[i].Chart, chart)) return _jobs[i];
             }
             return null;
         }
@@ -96,7 +111,8 @@ namespace YARG.Downloads
                 return existing;
             }
 
-            var job = new ChartDownloadJob(chart, folder, Path.Combine(folder, ChartNaming.MakeFileName(chart)));
+            var job = new ChartDownloadJob(chart, folder,
+                ChartInstaller.GetTargetPath(chart, folder, chart.ExpectedKind));
             _jobs.Add(job);
             TrimFinished();
             JobChanged?.Invoke(job);
@@ -159,7 +175,7 @@ namespace YARG.Downloads
 
         private async UniTask Download(ChartDownloadJob job)
         {
-            string tempPath = job.FinalPath + ".part";
+            string tempPath = job.ExpectedPath + ".part";
             using var cts = new CancellationTokenSource();
             job.Cancellation = cts;
             job.State = ChartDownloadState.Downloading;
@@ -173,20 +189,25 @@ namespace YARG.Downloads
                     throw new ChartSourceException($"The folder no longer exists: {job.Folder}");
                 }
 
+                if (job.Chart.Source == null || !job.Chart.CanDownload)
+                {
+                    throw new ChartSourceException("This chart can only be downloaded in a browser.");
+                }
+
                 DeleteQuietly(tempPath);
 
                 var progress = new Progress(this, job);
-                await _source.DownloadAsync(job.Chart, tempPath, progress, cts.Token);
+                await job.Chart.Source.DownloadAsync(job.Chart, tempPath, progress, cts.Token);
 
-                if (File.Exists(job.FinalPath))
-                {
-                    File.Replace(tempPath, job.FinalPath, null);
-                }
-                else
-                {
-                    File.Move(tempPath, job.FinalPath);
-                }
+                // Moving is instant; extracting a zip is not, so it runs off the main thread
+                var token = cts.Token;
+                var result = await UniTask.RunOnThreadPool(
+                    () => ChartInstaller.Install(tempPath, job.Folder, job.Chart, job.ExpectedPath, token),
+                    cancellationToken: token);
 
+                job.FinalPath = result.Path;
+                job.Kind = result.Kind;
+                job.NeedsManualExtraction = result.NeedsManualExtraction;
                 job.Progress = 1f;
                 job.State = ChartDownloadState.Done;
             }

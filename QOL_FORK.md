@@ -93,6 +93,59 @@ These QoL changes avoid touching `.unity`/`.prefab` files where possible.
 
 ## Changelog
 
+### qol/more-sources (based on qol/all)
+
+**Download Songs gets two more sources: RhythmVerse (searchable) and Packs (browse-only).** Tabs on the title row:
+**Encore | RhythmVerse | Packs**, clickable, or **Start** / **Left/Right** (while browsing results) to switch. Switching
+waits 0.6 s before searching, so cycling through tabs sends no requests. Search text and filters carry over.
+
+- **RhythmVerse** (rhythmverse.co), through the endpoint its own song browser uses (`POST /api/yarg/songfiles/list`, or
+  `/songfiles/search/live` when there's text: `list` refuses text). The `yarg` path limits results to files YARG can
+  play. Every form field was checked against the live server, which rejects fields it doesn't know.
+  - Filters map to `instrument[]`, `tierinstrument[]` + `tier[]` (difficulty needs an instrument there; the status
+    line says so), `song_length[]` (fixed ranges <3/3-5/5-7/7-10/10+ min, so "5-8 min" becomes 5-10 and the status
+    line says it's approximate). The fifth chip is **Sort** (Relevance/Newest/Most Downloaded/Song Title/Artist)
+    instead of Search In: RhythmVerse searches titles, artists and charters at once.
+  - Rows show the file format, size and host; album art from RhythmVerse; library marks use the same index as Encore.
+  - **Download links, by host** (each checked on real links from the listing):
+
+    | Link | In game |
+    |------|---------|
+    | Hosted by RhythmVerse (`/download_file/...`) | downloaded |
+    | Dropbox file (`/s/`, `/scl/fi/`) | downloaded via `dl=1` |
+    | Google Drive file (`/file/d/ID`, `open?id=`, `uc?id=`) | downloaded via `drive.usercontent.google.com/download?id=ID&export=download&confirm=t`; an HTML answer (quota, sign-in) fails with "use Open in Browser" |
+    | Any other URL ending in .sng/.zip/.rar/.7z | tried directly; a web page instead of a file fails the same way |
+    | MediaFire, MEGA, Dropbox/Drive folders, store pages, anything else | **Open in Browser** only (the main button becomes Open in Browser) |
+
+    Every download is checked: HTTP status, `Content-Type: text/html`, Content-Length, then the file's first bytes.
+  - **What gets saved** (by the first bytes, not the URL), in the chosen folder:
+
+    | File | Saved as |
+    |------|----------|
+    | `.sng` | `Artist - Song (Charter).sng` |
+    | `.zip` | extracted into the folder `Artist - Song (Charter)/` (a single top folder inside the zip is flattened; `__MACOSX` skipped; zip-slip safe; 8 GB cap) |
+    | CON / LIVE (Rock Band) | `Artist - Song (Charter)_rb3con` as-is (YARG scans extension-less files as CON) |
+    | `.rar` / `.7z` | `Artist - Song (Charter).rar/.7z` as-is: YARG can't read them and the game has no extractor, so a toast and the details panel say to extract it, and **Show File** opens it in the file explorer. Not added to the library marks. |
+
+    An existing chart triggers the Replace dialog as before; if the file turns out to be a different type than
+    expected, it gets a " (2)" name instead of overwriting something else.
+- **Packs**: the community "Clone Hero Songs, Setlists, and Backgrounds/Highways Master List" Google Sheet, as sections
+  (Guitar Hero, Rock Band, Community Setlists & Packs, CSC Monthly, Verified Charters, Discographies, Albums...) and
+  their packs (566 links when written). Browse-only: packs are mostly Google Drive folders, which need an API key and
+  hit quota limits, so **Green / Open in Browser** opens each one. **Blue** jumps to the next section, **Orange** opens
+  the sheet itself, **Select** reloads; typing in the search box filters the list locally.
+  - Links come from the sheet's public `htmlview/sheet?headers=false&gid=...` page (one per tab; tabs listed by the
+    `htmlview` page), which keeps cell hyperlinks; the CSV export drops them and the html/xlsx exports and `pubhtml`
+    need a sign-in. Sections are the big (16pt+) cells; a row of plain cells under a section is its column headings.
+  - Cached for a day in `<persistent data>/chart_downloads/packs_sheet.json`; an older copy is used (and labelled) if
+    the sheet can't be fetched. If nothing can be read, the panel says so and offers **Open Sheet in Browser**.
+- **Politeness** (both sources): one search and one download at a time, `User-Agent: YARG-QoL-Fork`, at most two
+  retries with backoff for timeouts/429/5xx.
+- Code: `IChartSource` gained `Website`, `TextFields`, `Sorts` and `GetQueryNotes`; RhythmVerse is a second
+  implementation (`RhythmVerseChartSource`, `RhythmVerseProtocol`, `RhythmVerseLinks`). Shared HTTP code moved to
+  `ChartHttp`, and installing (move/extract) to `ChartInstaller`. The queue takes charts from any source
+  (`RemoteChart.Source`). Packs are a separate provider (`PackSheetSource`, `PackSheetParser`, `ChartPacksPanel`).
+
 ### qol/pitch-practice (based on qol/vocal-lane-view)
 
 **Pitch practice mode: sing target pitches and learn to stay inside the scoring band.** Main menu > **Pitch Practice**
