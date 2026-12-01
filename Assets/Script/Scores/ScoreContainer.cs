@@ -375,13 +375,13 @@ namespace YARG.Scores
         }
 
         /// <summary>
-        /// The profile's most recent plays, newest first (empty on failure).
+        /// Plays made with any of the given connections (a person's), merged, newest first (empty on failure).
         /// </summary>
-        public static List<PlayerPlayRecord> GetRecentPlays(Guid playerId, int maxCount)
+        public static List<PlayerPlayRecord> GetRecentPlays(IReadOnlyCollection<Guid> playerIds, int maxCount)
         {
             try
             {
-                return _db.QueryPlayerRecentPlays(playerId, maxCount);
+                return _db.QueryPlayersRecentPlays(playerIds, maxCount);
             }
             catch (Exception e)
             {

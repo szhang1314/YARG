@@ -107,9 +107,9 @@ namespace YARG.Menu.MusicLibrary
 
             if (SongContainer.Count > RecommendedSongs.RECOMMEND_SONGS_COUNT)
             {
-                // QoL: per-profile list when the viewed profile has history, stock list otherwise
-                var profile = LibraryProfile.Current;
-                var recommendations = RecommendedSongs.GetRecommendations(profile, shuffle);
+                // QoL: per-person list when the viewed person has history, stock list otherwise
+                var person = LibraryPersonSelection.Current;
+                var recommendations = RecommendedSongs.GetRecommendations(person, shuffle);
                 if (recommendations.Count > 0)
                 {
                     _recommendedSongs = recommendations.Select(r => r.Song).ToArray();
@@ -117,7 +117,7 @@ namespace YARG.Menu.MusicLibrary
                     {
                         _recommendationReasons[r.Song] = r.Reason;
                     }
-                    _recommendationsProfileName = profile.Name;
+                    _recommendationsProfileName = person.Name;
                 }
                 else
                 {
@@ -131,21 +131,26 @@ namespace YARG.Menu.MusicLibrary
         }
 
         /// <summary>
-        /// Changes whenever the per-profile list could change: viewed profile, its newest play,
+        /// Changes whenever the per-person list could change: viewed person, their newest play,
         /// the similarity data, the song list, or the setting.
         /// </summary>
         private static string GetRecommendationsStamp()
         {
             SimilarityStore.EnsureLoaded();
-            var profile = LibraryProfile.Current;
+            var person = LibraryPersonSelection.Current;
             long newest = 0;
-            if (profile != null)
+            string personPart = "-";
+            if (person != null)
             {
-                var plays = ScoreContainer.GetRecentPlays(profile.Id, 1);
+                var plays = ScoreContainer.GetRecentPlays(person.ConnectionIds.ToArray(), 1);
                 if (plays.Count > 0) newest = plays[0].Date.Ticks;
+
+                // Name, connections and the signed-in connection (instrument preference) change the list too
+                personPart = ZString.Concat(person.Key, "|", person.Name, "|",
+                    string.Join(",", person.ConnectionIds), "|", person.ActiveConnection?.Id.ToString() ?? "-");
             }
 
-            return ZString.Concat(profile?.Id.ToString() ?? "-", "|", newest, "|", SimilarityStore.LoadCount, "|",
+            return ZString.Concat(personPart, "|", newest, "|", SimilarityStore.LoadCount, "|",
                 SongContainer.Songs?.GetHashCode() ?? 0, "|", SettingsManager.Settings.ShowRecommendedSongs.Value);
         }
 

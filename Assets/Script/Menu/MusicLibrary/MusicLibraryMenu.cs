@@ -253,7 +253,7 @@ namespace YARG.Menu.MusicLibrary
             _sidebar.UpdateSidebar(true);
         }
 
-        /// <summary>Mode name, plus the profile the library's per-profile views are shown for (QoL).</summary>
+        /// <summary>Mode name, plus the person the library's per-person views are shown for (QoL).</summary>
         private void UpdateSubHeader()
         {
             string mode = LibraryMode switch
@@ -263,28 +263,28 @@ namespace YARG.Menu.MusicLibrary
                 _                          => throw new Exception("Unreachable.")
             };
 
-            var profile = LibraryProfile.Current;
-            _subHeader.text = profile == null
+            var person = LibraryPersonSelection.Current;
+            _subHeader.text = person == null
                 ? mode
-                : Localize.KeyFormat("Menu.MusicLibrary.ProfileHeader", mode, profile.Name);
+                : Localize.KeyFormat("Menu.MusicLibrary.ProfileHeader", mode, person.Name);
         }
 
         /// <summary>
-        /// Select: show the library for the next profile (recommendations, header). View-only:
-        /// players, bindings and the profiles' instruments are not touched.
+        /// Select: show the library for the next person (recommendations, header). View-only:
+        /// players, bindings and the connections' instruments are not touched.
         /// </summary>
         private void CycleLibraryProfile()
         {
-            if (LibraryProfile.CandidateCount < 2)
+            if (LibraryPersonSelection.CandidateCount < 2)
             {
                 ToastManager.ToastInformation(Localize.Key("Menu.MusicLibrary.SwitchProfileOnlyOne"));
                 return;
             }
 
-            var profile = LibraryProfile.Cycle();
+            var person = LibraryPersonSelection.Cycle();
             UpdateSubHeader();
             RebuildRecommendations();
-            ToastManager.ToastInformation(Localize.KeyFormat("Menu.MusicLibrary.SwitchedProfile", profile.Name));
+            ToastManager.ToastInformation(Localize.KeyFormat("Menu.MusicLibrary.SwitchedProfile", person.Name));
         }
 
         private void SetRefreshIfNeeded()

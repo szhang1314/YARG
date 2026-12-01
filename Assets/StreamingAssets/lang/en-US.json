@@ -220,7 +220,7 @@
             "AutoCalibrationScore": "Score saving disabled: Automatic calibration active.",
             "NoFailScore": "Score saving disabled: No fail toggle had to reset fail meter.",
             "ResumeAfterFailInvalidate": "Score saving disabled: Resuming after failure invalidated score.",
-            "ProfileCreated": "Profile created for new device: {0}\nTime to do some YARGin!",
+            "ProfileCreated": "Instrument connection created for new device: {0}\nTime to do some YARGin!",
             "TooManyPauses": "Score saving disabled: Too many pauses.",
             "UnsupportedDevice": "Automatic profile creation is not supported for {0}!"
         },
@@ -271,8 +271,8 @@
             "SitOut": "Sit Out",
 			"Disconnect" : "Disconnect",
             "Done": "Done",
-            "WarningPlayerNoInputDevice" : "This player has no input device assigned! Assign one from the Profiles menu.",
-            "WarningVocalistNoMicrophone" : "This vocalist has no microphone assigned! Assign one from the Profiles menu."
+            "WarningPlayerNoInputDevice" : "This player has no input device assigned! Assign one from the Instrument Connections menu.",
+            "WarningVocalistNoMicrophone" : "This vocalist has no microphone assigned! Assign one from the Instrument Connections menu."
         },
         "History": {
             "Name": "History",
@@ -295,7 +295,7 @@
                 "Quickplay": "Quickplay",
                 "Practice": "Practice",
                 "PitchPractice": "Pitch Practice",
-                "Profiles": "Profiles",
+                "Profiles": "Instrument Connections",
                 "History": "History",
                 "Settings": "Settings",
                 "Credits": "Credits",
@@ -479,7 +479,7 @@
                 "ReferenceTone": "Reference Tone"
             },
             "NoSinger": "None",
-            "NoMicrophone": "No active profile has a microphone. Add a profile and bind a microphone in Profiles, then come back.",
+            "NoMicrophone": "No active instrument connection has a microphone. Add a connection and bind a microphone in Instrument Connections, then come back.",
             "DifficultyWindow": "{0}  <size=70%><alpha=#99>(band ±{1:0.00}, full ±{2:0.00} st)",
             "Seconds": "{0:0.0} s",
             "Exercises": {
@@ -564,8 +564,8 @@
                 "SameGenre": "Same genre as {0} ({1})"
             },
             "ProfileHeader": "{0}  ·  {1}",
-            "SwitchProfile": "Switch Profile",
-            "SwitchProfileOnlyOne": "Only one profile is active. Add another player to switch profiles.",
+            "SwitchProfile": "Switch Person",
+            "SwitchProfileOnlyOne": "Only one person to show. Set up people with the Person dropdown in Instrument Connections.",
             "SwitchedProfile": "Song select shown for {0}",
             "PlayableSongs": "PLAYABLE SONGS",
             "RandomSong": "RANDOM SONG",
@@ -602,7 +602,7 @@
                 }
             },
             "Back": "BACK",
-            "NoPlayersConnected": "No players connected! Go to the profiles menu to connect a player.",
+            "NoPlayersConnected": "No players connected! Go to the Instrument Connections menu to connect a player.",
             "Play": "Play Song",
             "PlayHoldAddToSet": "<align=left>Play Song<br><size=67%>(Hold) Add To Setlist</size></align>",
             "AddHoldStartSet": "<align=left>Add to Setlist<br><size=67%>(Hold) Start The Set</size></align>",
@@ -734,7 +734,7 @@
             }
         },
         "ProfileInfo": {
-            "Name": "Edit Profile",
+            "Name": "Edit Instrument Connection",
             "Stats": {
                 "SongPlays": "{0:N0} Song Plays",
                 "TotalScore": "Total Score",
@@ -743,16 +743,26 @@
             }
         },
         "ProfileList": {
-            "Name": "Profiles",
-            "ActiveProfiles" : "Active Profiles",
+            "Name": "Instrument Connections",
+            "ActiveProfiles" : "Active Connections",
             "AddBot": "Add Bot",
-            "AddProfile": "Add Profile",
+            "AddProfile": "Add Connection",
             "Bots" : "Bots",
             "Players" : "Players",
             "NoteSkin": "Note Skin",
             "NoteSkinTheme": "Default (theme)",
             "NoteSkinExample": "(example)",
-            "NoteSkinMissing": "(missing)"
+            "NoteSkinMissing": "(missing)",
+            "Person": "Person",
+            "PersonNone": "None",
+            "PersonNew": "New person…",
+            "PersonRename": "Rename {0}…",
+            "PersonDelete": "Delete {0}…",
+            "PersonNewTitle": "New Person's Name",
+            "PersonRenameTitle": "Rename {0}",
+            "PersonNameTaken": "There is already a person called {0}.",
+            "PersonDeleteTitle": "Delete {0}?",
+            "PersonDeleteMessage": "{0} is removed from the people list. Their instrument connections and scores are kept; those connections just stop being linked to a person."
         },
         "ScoreScreen" : {
             "BandScoreNotSaved" : "Score not saved",

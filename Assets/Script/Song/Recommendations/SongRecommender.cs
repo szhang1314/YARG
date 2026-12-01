@@ -5,6 +5,7 @@ using YARG.Core;
 using YARG.Core.Game;
 using YARG.Core.Song;
 using YARG.Localization;
+using YARG.Player;
 using YARG.Scores;
 using YARG.Settings;
 
@@ -19,17 +20,20 @@ namespace YARG.Song.Recommendations
     }
 
     /// <summary>
-    /// "Play next" recommendations for one profile, seeded by its most recent plays.
+    /// "Play next" recommendations for one person, seeded by the most recent plays made through any of
+    /// their instrument connections (YARG profiles).
     /// </summary>
     /// <remarks>
     /// <code>
-    /// seeds     = the profile's last SEED_COUNT distinct songs (newest first), weights 1, .75, .56, .42, .32
+    /// seeds     = the person's last SEED_COUNT distinct songs (newest first), weights 1, .75, .56, .42, .32
     /// base(c)   = Σ_seeds weight(s) × similarity(s, c)            (similarity.json, top-N per seed)
     ///           + offline fallback for seeds the data doesn't know (or too few candidates):
     ///             same artist 0.55, same song.ini genre 0.35 (× weight; × 0.5 when only topping up)
     /// score(c)  = base(c) × instrument × difficulty × freshness × genre_bonus
-    ///   instrument : 1 if the chart has the profile's instrument, else 0.2
-    ///                × 0.75 if it lacks the profile's difficulty on that instrument
+    ///   instrument : 1 if the chart has the person's instrument, else 0.2
+    ///                × 0.75 if it lacks the person's difficulty on that instrument
+    ///                (instrument/difficulty of their signed-in connection, else of the connection they
+    ///                played through last, else the seeds' most common instrument)
     ///   difficulty : max(0.55, 1 − 0.12 × |tier(c) − usual tier|), usual tier = mean tier of the seeds
     ///   freshness  : never played 1.15; last played > 30 days ago 1.05; > 7 days 0.95; else 0.85
     ///   genre_bonus: 1.10 for a never-played song sharing a genre with a seed
@@ -58,6 +62,7 @@ namespace YARG.Song.Recommendations
             public string     Key;
             public double     Weight;
             public Instrument Instrument;
+            public Difficulty Difficulty;
             public bool       UsedSimilarity;
         }
 
@@ -71,19 +76,22 @@ namespace YARG.Song.Recommendations
         }
 
         /// <summary>
-        /// Recommendations for <paramref name="profile"/>, best first. Empty when the profile has no plays
-        /// of songs still in the library (the caller then shows its generic list).
+        /// Recommendations for the person playing through <paramref name="connectionIds"/>, best first.
+        /// Empty when there are no plays of songs still in the library (the caller then shows its generic list).
         /// </summary>
+        /// <param name="activeConnection">The person's signed-in connection, if any: its instrument and
+        /// difficulty are preferred.</param>
         /// <param name="shuffle">Jitter scores by ±20% so a manual refresh shows something different.</param>
-        public static List<Recommendation> Recommend(YargProfile profile, int count, bool shuffle)
+        public static List<Recommendation> Recommend(IReadOnlyCollection<Guid> connectionIds,
+            YargProfile activeConnection, int count, bool shuffle)
         {
             var result = new List<Recommendation>();
-            if (profile == null || profile.IsBot || SongContainer.Count == 0)
+            if (connectionIds == null || connectionIds.Count == 0 || SongContainer.Count == 0)
             {
                 return result;
             }
 
-            var plays = ScoreContainer.GetRecentPlays(profile.Id, HISTORY_LIMIT);
+            var plays = ScoreContainer.GetRecentPlays(connectionIds, HISTORY_LIMIT);
             if (plays.Count == 0)
             {
                 return result;
@@ -127,6 +135,7 @@ namespace YARG.Song.Recommendations
                         Key = key,
                         Weight = SEED_WEIGHTS[seeds.Count],
                         Instrument = play.Instrument,
+                        Difficulty = play.Difficulty,
                     });
                     instrumentVotes.TryGetValue(play.Instrument, out int votes);
                     instrumentVotes[play.Instrument] = votes + 1;
@@ -138,11 +147,26 @@ namespace YARG.Song.Recommendations
                 return result;
             }
 
-            // ---- what the profile plays
-            Instrument instrument = profile.HasValidInstrument
-                ? profile.CurrentInstrument
-                : instrumentVotes.OrderByDescending(v => v.Value).First().Key;
-            Difficulty difficulty = profile.CurrentDifficulty;
+            // ---- what the person plays: their signed-in connection, else the one they played through last
+            var connection = activeConnection;
+            if (connection == null)
+            {
+                var lastId = plays[0].PlayerId;
+                connection = PlayerContainer.Profiles.FirstOrDefault(p => p.Id == lastId && !p.IsBot);
+            }
+
+            Instrument instrument;
+            Difficulty difficulty;
+            if (connection != null && connection.HasValidInstrument)
+            {
+                instrument = connection.CurrentInstrument;
+                difficulty = connection.CurrentDifficulty;
+            }
+            else
+            {
+                instrument = instrumentVotes.OrderByDescending(v => v.Value).First().Key;
+                difficulty = seeds.First(s => s.Instrument == instrument).Difficulty;
+            }
             double usualTier = UsualTier(seeds, instrument);
 
             var seedGenres = new HashSet<string>(StringComparer.Ordinal);
@@ -183,7 +207,7 @@ namespace YARG.Song.Recommendations
                 AddFallback(candidates, excluded, seed, factor, instrument);
             }
 
-            // ---- adjust with what YARG knows about the charts and the profile
+            // ---- adjust with what YARG knows about the charts and the person
             var random = shuffle ? new Random() : null;
             var now = DateTime.Now;
             var scored = new List<Recommendation>(candidates.Count);
@@ -278,7 +302,7 @@ namespace YARG.Song.Recommendations
             }
         }
 
-        /// <summary>One chart per song: not a duplicate if possible, and one with the profile's instrument.</summary>
+        /// <summary>One chart per song: not a duplicate if possible, and one with the person's instrument.</summary>
         private static SongEntry PickVersion(IReadOnlyList<SongEntry> versions, Instrument instrument)
         {
             bool allowDuplicates = SettingsManager.Settings.AllowDuplicateSongs.Value;
