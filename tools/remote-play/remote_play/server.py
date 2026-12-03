@@ -1,0 +1,259 @@
+"""Remote Play host: serves the controller page, runs one WebSocket per phone, and
+forwards timestamped presses to YARG over localhost UDP.
+
+Timing path of one press:
+  page:  ts = event.timeStamp - device latency   (page clock, ms)
+  host:  press_host = player.clock.to_local(ts/1000)       (phone->host offset)
+         delay      = arrival_host - press_host            (transport delay, measured)
+         y          = link.to_yarg_time(press_host)        (host->YARG offset)
+  YARG:  queues the state event at y; the player's engine runs margin_ms behind, so the
+         press is judged at y as long as delay + one frame < margin.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import socket
+import time
+from pathlib import Path
+
+from aiohttp import WSMsgType, web
+
+from .clock import engine_margin_ms
+from .protocol import BadMessage, check_input, check_instrument, clean_name, decode, encode
+from .session import Player, Session, SessionFull
+from .yarg_link import YargLink
+
+log = logging.getLogger("remote_play")
+
+STATIC = Path(__file__).resolve().parent.parent / "static"
+PING_FAST_S, PING_FAST_N, PING_SLOW_S = 0.1, 20, 1.0
+FRAME_S = 0.034          # up to two 60 fps frames between arrival and the engine seeing it
+MARGIN_STEP_MS = 5       # resend a margin only when it moved this much
+
+
+def lan_addresses() -> list[str]:
+    """This machine's IPv4 addresses that a phone on the same network could reach;
+    the default-route one first. (The UDP 'connect' sends nothing.)"""
+    found: list[str] = []
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.255.255.255", 1))
+            found.append(s.getsockname()[0])
+    except OSError:
+        pass
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = info[4][0]
+            if ip not in found:
+                found.append(ip)
+    except OSError:
+        pass
+    return [ip for ip in found if not ip.startswith(("127.", "169.254."))] or ["127.0.0.1"]
+
+
+class Host:
+    def __init__(self, session: Session, port: int, link: YargLink | None = None,
+                 clock=time.perf_counter):
+        self.session = session
+        self.port = port
+        self.now = clock
+        self.link = link
+        self.sockets: dict[int, web.WebSocketResponse] = {}
+        self.yarg_state: dict = {"t": "state", "mode": "menu", "song": None, "paused": False}
+
+    # ---------------------------------------------------------------- links
+    def join_url(self, ip: str) -> str:
+        return f"http://{ip}:{self.port}/?s={self.session.token}"
+
+    def on_yarg_connect(self) -> None:
+        for p in self.session.players.values():
+            if p.connected:
+                self._to_yarg({"t": "join", "s": p.slot, "name": p.name, "inst": p.inst,
+                               "margin_ms": p.margin_ms})
+
+    def on_yarg_message(self, msg: dict) -> None:
+        if msg.get("t") == "state":
+            changed = msg != self.yarg_state
+            self.yarg_state = msg
+            if changed:
+                for ws in list(self.sockets.values()):
+                    asyncio.ensure_future(self._send(ws, msg))
+
+    # ---------------------------------------------------------------- per press
+    def handle_input(self, player: Player, msg: dict, arrival: float) -> dict:
+        """Validate and time one press. Returns the datagram for YARG."""
+        b, p, ts_ms = check_input(msg, player.inst)
+        y = None
+        if player.clock.ready:
+            press = player.clock.to_local(ts_ms / 1000.0)
+            delay = arrival - press
+            player.delay.add(delay)
+            if delay + FRAME_S > player.margin_ms / 1000.0:
+                player.late += 1
+            if self.link is not None:
+                y = self.link.to_yarg_time(press)
+        player.inputs += 1
+        return {"t": "in", "s": player.slot, "b": b, "p": p, "y": y}
+
+    def update_margin(self, player: Player) -> bool:
+        """Re-derive the engine margin from measured delay; True if it changed enough to send."""
+        want = engine_margin_ms(player.delay.quantile(0.99), player.clock.rtt(0.5), FRAME_S)
+        if abs(want - player.margin_ms) >= MARGIN_STEP_MS:
+            player.margin_ms = want
+            return True
+        return False
+
+    # ---------------------------------------------------------------- web
+    async def _send(self, ws: web.WebSocketResponse, msg: dict) -> None:
+        if not ws.closed:
+            try:
+                await ws.send_str(encode(msg))
+            except ConnectionError:
+                pass
+
+    def _to_yarg(self, msg: dict) -> None:
+        if self.link is not None:
+            self.link.send(msg)
+
+    async def _ping_loop(self, ws: web.WebSocketResponse, player: Player) -> None:
+        n = 0
+        while not ws.closed:
+            await self._send(ws, {"t": "ping", "h": self.now()})
+            n += 1
+            if n % 5 == 0 and self.update_margin(player):
+                self._to_yarg({"t": "margin", "s": player.slot, "ms": player.margin_ms})
+                await self._send(ws, {"t": "margin", "ms": player.margin_ms})
+            await asyncio.sleep(PING_FAST_S if n < PING_FAST_N else PING_SLOW_S)
+
+    async def ws_handler(self, request: web.Request) -> web.WebSocketResponse:
+        ws = web.WebSocketResponse(heartbeat=10.0, max_msg_size=4096)
+        await ws.prepare(request)
+        _set_nodelay(request)
+        player: Player | None = None
+        pinger: asyncio.Task | None = None
+        try:
+            async for raw in ws:
+                if raw.type != WSMsgType.TEXT:
+                    continue
+                arrival = self.now()
+                try:
+                    msg = decode(raw.data)
+                    kind = msg["t"]
+                    if player is None:
+                        if kind != "hello":
+                            raise BadMessage("say hello first")
+                        player = self._hello(msg)
+                        old = self.sockets.get(player.slot)
+                        if old is not None and old is not ws:
+                            await old.close()
+                        self.sockets[player.slot] = ws
+                        await self._send(ws, {"t": "welcome", "slot": player.slot,
+                                              "inst": player.inst, "margin_ms": player.margin_ms})
+                        await self._send(ws, self.yarg_state)
+                        self._to_yarg({"t": "join", "s": player.slot, "name": player.name,
+                                       "inst": player.inst, "margin_ms": player.margin_ms})
+                        pinger = asyncio.create_task(self._ping_loop(ws, player))
+                    elif kind == "in":
+                        self._to_yarg(self.handle_input(player, msg, arrival))
+                    elif kind == "pong":
+                        h, c = msg.get("h"), msg.get("c")
+                        if isinstance(h, (int, float)) and isinstance(c, (int, float)):
+                            player.clock.add(float(h), float(c) / 1000.0, arrival)
+                    elif kind == "inst":
+                        player.inst = check_instrument(msg.get("inst"))
+                        self._to_yarg({"t": "join", "s": player.slot, "name": player.name,
+                                       "inst": player.inst, "margin_ms": player.margin_ms})
+                        await self._send(ws, {"t": "welcome", "slot": player.slot,
+                                              "inst": player.inst, "margin_ms": player.margin_ms})
+                except BadMessage as exc:
+                    await self._send(ws, {"t": "error", "msg": str(exc)})
+                    if player is None:
+                        break
+                except SessionFull as exc:
+                    await self._send(ws, {"t": "error", "msg": str(exc)})
+                    break
+        finally:
+            if pinger:
+                pinger.cancel()
+            if player is not None and self.sockets.get(player.slot) is ws:
+                del self.sockets[player.slot]
+                self.session.leave(player.slot)
+                self._to_yarg({"t": "leave", "s": player.slot})
+        return ws
+
+    def _hello(self, msg: dict) -> Player:
+        if not self.session.check_token(msg.get("token")):
+            raise BadMessage("wrong or expired session link - ask the host for the current one")
+        rid = msg.get("rid")
+        if not isinstance(rid, str) or not 8 <= len(rid) <= 64:
+            raise BadMessage("bad rejoin id")
+        player, _ = self.session.join(rid, clean_name(msg.get("name")),
+                                      check_instrument(msg.get("inst")))
+        return player
+
+    async def index(self, request: web.Request) -> web.FileResponse:
+        return web.FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-store"})
+
+    async def status(self, request: web.Request) -> web.Response:
+        if not _is_local(request):
+            raise web.HTTPForbidden()
+        return web.json_response({
+            "token": self.session.token,
+            "urls": [self.join_url(ip) for ip in lan_addresses()],
+            "yarg": {"connected": bool(self.link and self.link.connected),
+                     "rtt_ms": (round(self.link.sync.rtt(0.5) * 1000, 2)
+                                if self.link and self.link.sync.ready else None),
+                     "state": self.yarg_state},
+            "players": [p.summary() for p in sorted(self.session.players.values(),
+                                                    key=lambda p: p.slot)],
+        })
+
+    async def kick(self, request: web.Request) -> web.Response:
+        if not _is_local(request):
+            raise web.HTTPForbidden()
+        slot = int(request.match_info["slot"])
+        ws = self.sockets.pop(slot, None)
+        self.session.kick(slot)
+        self._to_yarg({"t": "leave", "s": slot})
+        if ws is not None:
+            await self._send(ws, {"t": "error", "msg": "removed by the host"})
+            await ws.close()
+        return web.json_response({"ok": True})
+
+    async def dashboard(self, request: web.Request) -> web.FileResponse:
+        if not _is_local(request):
+            raise web.HTTPForbidden()
+        return web.FileResponse(STATIC / "host.html", headers={"Cache-Control": "no-store"})
+
+    async def qr(self, request: web.Request) -> web.Response:
+        if not _is_local(request):
+            raise web.HTTPForbidden()
+        import segno
+        url = request.query.get("u") or self.join_url(lan_addresses()[0])
+        return web.Response(text=segno.make(url, error="m").svg_inline(scale=8, border=2),
+                            content_type="image/svg+xml")
+
+    def app(self) -> web.Application:
+        app = web.Application()
+        app.router.add_get("/", self.index)
+        app.router.add_get("/ws", self.ws_handler)
+        app.router.add_get("/host", self.dashboard)
+        app.router.add_get("/api/status", self.status)
+        app.router.add_post("/api/kick/{slot:\\d+}", self.kick)
+        app.router.add_get("/qr.svg", self.qr)
+        app.router.add_static("/static", STATIC)
+        return app
+
+
+def _is_local(request: web.Request) -> bool:
+    return (request.remote or "").startswith(("127.", "::1"))
+
+
+def _set_nodelay(request: web.Request) -> None:
+    sock = request.transport.get_extra_info("socket") if request.transport else None
+    if sock is not None:
+        try:
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except OSError:
+            pass

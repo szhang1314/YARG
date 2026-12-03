@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b0d12">
+<title>YARG Remote Play</title>
+<link rel="stylesheet" href="/static/controller.css">
+</head>
+<body>
+
+<!-- join -->
+<section id="join" class="screen">
+  <h1>YARG Remote Play</h1>
+  <label>Your name <input id="name" maxlength="16" autocomplete="nickname" placeholder="Player"></label>
+  <p class="hint">Pick your instrument</p>
+  <div class="pick">
+    <button class="big" data-inst="keys">Keys</button>
+    <button class="big" data-inst="drums">Drums</button>
+  </div>
+  <p id="join-msg" class="msg"></p>
+  <p class="hint small">Play on the shared screen. Turn the phone sideways and keep it awake.</p>
+</section>
+
+<!-- play -->
+<section id="play" class="screen hidden">
+  <header id="bar">
+    <span id="who"></span>
+    <span id="conn" class="dot"></span>
+    <span id="stats" class="small"></span>
+    <span class="spacer"></span>
+    <button id="btn-mode" class="chip">Menu</button>
+    <button id="btn-start" class="chip">Pause</button>
+    <button id="btn-settings" class="chip">&#9881;</button>
+  </header>
+
+  <div id="pad-keys" class="pad hidden">
+    <div class="lanes">
+      <div class="lane g"></div><div class="lane r"></div><div class="lane y"></div><div class="lane b"></div><div class="lane o"></div>
+    </div>
+    <div class="sp">Star Power</div>
+  </div>
+
+  <div id="pad-drums" class="pad hidden">
+    <div class="drums">
+      <div class="drum r"></div><div class="drum y"></div><div class="drum b"></div><div class="drum g"></div>
+    </div>
+    <div class="kick">Kick</div>
+  </div>
+
+  <div id="pad-menu" class="pad hidden">
+    <div class="dpad">
+      <button data-b="16" class="d up">&#9650;</button>
+      <button data-b="18" class="d left">&#9664;</button>
+      <button data-b="19" class="d right">&#9654;</button>
+      <button data-b="17" class="d down">&#9660;</button>
+    </div>
+    <div class="actions">
+      <button data-b="20" class="act ok">Select</button>
+      <button data-b="21" class="act back">Back</button>
+      <button data-b="22" class="act start">Start</button>
+    </div>
+    <p id="song" class="small"></p>
+  </div>
+</section>
+
+<!-- settings -->
+<section id="settings" class="screen overlay hidden">
+  <h2>Settings</h2>
+  <label>Timing offset <b id="off-val">0 ms</b>
+    <input id="offset" type="range" min="-60" max="120" step="1" value="0"></label>
+  <p class="hint small">If your hits count as late on the shared screen, raise this. It's the touch-screen delay of this phone.</p>
+  <button id="btn-tap" class="chip">Tap test</button>
+  <div id="tap" class="tap hidden"><div id="tap-flash"></div><p id="tap-msg">Tap the screen each time it flashes</p></div>
+  <label class="row"><input id="vibrate" type="checkbox"> Vibrate on hit</label>
+  <label class="row"><input id="lefty" type="checkbox"> Mirror lanes (lefty)</label>
+  <div class="row">
+    <button id="btn-switch" class="chip">Switch instrument</button>
+    <button id="btn-close" class="chip">Done</button>
+  </div>
+</section>
+
+<script src="/static/controller.js"></script>
+</body>
+</html>

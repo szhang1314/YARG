@@ -1,0 +1,72 @@
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: #0b0d12; color: #e8ebf2;
+  font: 16px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden;
+  overscroll-behavior: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.hidden { display: none !important; }
+.small { font-size: 12px; opacity: .75; }
+.hint { opacity: .8; }
+.msg { color: #ff8a80; min-height: 1.4em; }
+
+.screen { position: fixed; inset: 0; display: flex; flex-direction: column; }
+#join { align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; }
+#join h1 { margin: 0 0 8px; font-size: 26px; }
+#join label { display: flex; flex-direction: column; gap: 6px; }
+#join input { font-size: 18px; padding: 10px 12px; border-radius: 10px; border: 1px solid #39404f;
+  background: #151925; color: inherit; width: 240px; text-align: center; }
+.pick { display: flex; gap: 14px; }
+button { font: inherit; color: inherit; border: 0; cursor: pointer; }
+.big { font-size: 22px; font-weight: 600; padding: 22px 30px; border-radius: 16px; background: #283048; min-width: 130px; }
+.big:active { background: #3a4566; }
+.chip { padding: 6px 12px; border-radius: 999px; background: #232a3c; font-size: 14px; }
+
+#bar { display: flex; align-items: center; gap: 10px; padding: 6px 10px; padding-top: max(6px, env(safe-area-inset-top));
+  background: #10131b; border-bottom: 1px solid #1f2533; flex: 0 0 auto; }
+#bar .spacer { flex: 1; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: #c62828; }
+.dot.ok { background: #43a047; }
+.dot.warn { background: #f9a825; }
+
+.pad { flex: 1; display: flex; flex-direction: column; touch-action: none; min-height: 0;
+  padding: 8px; padding-bottom: max(8px, env(safe-area-inset-bottom)); gap: 8px; }
+
+/* keys */
+.lanes { flex: 1; display: flex; gap: 6px; }
+.lane { flex: 1; border-radius: 12px; opacity: .55; transition: opacity 40ms; }
+.lane.on { opacity: 1; filter: brightness(1.35); }
+.g { background: #2e9e44; } .r { background: #d33a3a; } .y { background: #e2c12b; }
+.b { background: #2f6fd8; } .o { background: #e8822a; }
+.sp { flex: 0 0 18%; border-radius: 12px; background: #3d4f7a; display: flex; align-items: center;
+  justify-content: center; font-weight: 600; letter-spacing: .05em; opacity: .7; }
+.sp.on { opacity: 1; background: #7ea7ff; color: #0b0d12; }
+
+/* drums */
+.drums { flex: 1; display: flex; gap: 8px; }
+.drum { flex: 1; border-radius: 18px; opacity: .55; }
+.drum.on { opacity: 1; filter: brightness(1.4); }
+.kick { flex: 0 0 26%; border-radius: 14px; background: #e8822a; opacity: .5; display: flex; align-items: center;
+  justify-content: center; font-weight: 700; letter-spacing: .08em; }
+.kick.on { opacity: 1; }
+body.lefty .lanes, body.lefty .drums { flex-direction: row-reverse; }
+
+/* menu */
+#pad-menu { flex-direction: row; align-items: center; justify-content: space-around; flex-wrap: wrap; }
+.dpad { display: grid; grid-template-columns: repeat(3, 76px); grid-template-rows: repeat(3, 76px); gap: 6px; }
+.d { background: #283048; border-radius: 14px; font-size: 26px; }
+.d.on, .act.on { background: #4a5a86; }
+.up { grid-column: 2; grid-row: 1; } .left { grid-column: 1; grid-row: 2; }
+.right { grid-column: 3; grid-row: 2; } .down { grid-column: 2; grid-row: 3; }
+.actions { display: flex; flex-direction: column; gap: 10px; }
+.act { padding: 18px 34px; border-radius: 14px; font-size: 20px; font-weight: 600; background: #283048; }
+.act.ok { background: #2e7d32; } .act.back { background: #8e2b2b; }
+#song { width: 100%; text-align: center; }
+
+/* settings */
+.overlay { background: rgba(11, 13, 18, .97); padding: 20px; gap: 14px; overflow: auto; }
+.overlay h2 { margin: 0; }
+.overlay label { display: flex; flex-direction: column; gap: 6px; }
+.overlay label.row, .overlay .row { flex-direction: row; display: flex; gap: 10px; align-items: center; }
+input[type=range] { width: 100%; }
+.tap { position: fixed; inset: 0; background: #0b0d12; display: flex; align-items: center; justify-content: center;
+  flex-direction: column; touch-action: none; }
+#tap-flash { width: 60vmin; height: 60vmin; border-radius: 50%; background: #1b2232; }
+#tap-flash.on { background: #ffffff; }

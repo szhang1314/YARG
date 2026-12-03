@@ -1553,6 +1553,10 @@
                 "Name": "Enable UDP data stream",
                 "Description": "Enables sending of UDP information packets over the network, for software such as YALCY."
             },
+            "RemotePlayEnable": {
+                "Name": "Enable Remote Play",
+                "Description": "Lets phones and other browsers join as Keys or Drums players through the Remote Play host (tools/remote-play). Listens on this computer only (127.0.0.1)."
+            },
             "RB3EEnabled": {
                 "Name": "Enable RB3E Stage Kit data stream",
                 "Description": "Enables sending of RB3E style stage kit information packets over the network, for hardware such as StageKitPied."

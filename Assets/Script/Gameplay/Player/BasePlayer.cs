@@ -252,6 +252,10 @@ namespace YARG.Gameplay.Player
             // Video offset is already accounted for
             time += InputCalibration;
 
+            // Remote Play: lag the engine (not the inputs) so late-arriving remote presses
+            // still land in the engine's future
+            time -= Player.RemoteEngineLag * GameManager.SongSpeed;
+
             if (Player.IsReplay && GameManager.ReplayInfo != null)
             {
                 while (_replayInputIndex < ReplayInputs.Count)

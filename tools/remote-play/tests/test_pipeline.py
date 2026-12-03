@@ -1,0 +1,146 @@
+"""End to end through the real host: a simulated phone (its own clock, injected Wi-Fi
+delay) and a fake YARG (its own clock, answering syncs over UDP like
+RemotePlayController does). Checks that a press reaches YARG stamped with the moment it
+happened in YARG's clock, whatever the delay on the way."""
+import asyncio
+import json
+import statistics
+import time
+
+import aiohttp
+import pytest
+from aiohttp.test_utils import TestServer
+
+from remote_play.server import Host
+from remote_play.session import Session
+from remote_play.yarg_link import YargLink
+
+PHONE_OFFSET_MS = 987_654.0      # phone clock = host clock * 1000 + this
+YARG_OFFSET_S = 4_321.0          # YARG clock  = host clock + this
+
+
+class FakeYarg(asyncio.DatagramProtocol):
+    def __init__(self):
+        self.got: list[dict] = []
+        self.transport = None
+
+    def connection_made(self, transport):
+        self.transport = transport
+
+    def datagram_received(self, data, addr):
+        msg = json.loads(data)
+        if msg["t"] == "sync":
+            reply = {"t": "sync", "h": msg["h"], "y": time.perf_counter() + YARG_OFFSET_S}
+            self.transport.sendto(json.dumps(reply).encode(), addr)
+        else:
+            self.got.append(msg)
+
+
+async def _run(delays_ms: list[float]):
+    loop = asyncio.get_running_loop()
+    yarg = FakeYarg()
+    ytrans, _ = await loop.create_datagram_endpoint(lambda: yarg, local_addr=("127.0.0.1", 0))
+    yport = ytrans.get_extra_info("sockname")[1]
+
+    host = Host(Session(token="TEST22"), port=0)
+    host.link = await YargLink.open(port=yport, on_message=host.on_yarg_message)
+    server = TestServer(host.app())
+    await server.start_server()
+    presses = []
+    try:
+        async with aiohttp.ClientSession() as http:
+            ws = await http.ws_connect(server.make_url("/ws"))
+
+            async def answer_pings():
+                async for m in ws:
+                    msg = json.loads(m.data)
+                    if msg["t"] == "ping":
+                        await ws.send_str(json.dumps(
+                            {"t": "pong", "h": msg["h"], "c": time.perf_counter() * 1000 + PHONE_OFFSET_MS}))
+            await ws.send_str(json.dumps({"t": "hello", "token": "test22", "name": "Bot",
+                                          "inst": "drums", "rid": "rid-12345678"}))
+            reader = asyncio.create_task(answer_pings())
+            await asyncio.sleep(1.2)                  # fast pings + YARG syncs settle
+
+            for i, d in enumerate(delays_ms):
+                pressed = time.perf_counter()
+                presses.append(pressed)
+                await asyncio.sleep(d / 1000)         # the press spends d ms on Wi-Fi
+                ts = pressed * 1000 + PHONE_OFFSET_MS
+                await ws.send_str(json.dumps({"t": "in", "b": 1 + i % 4, "p": 1, "ts": ts}))
+                await ws.send_str(json.dumps({"t": "in", "b": 1 + i % 4, "p": 0, "ts": ts + 30}))
+                await asyncio.sleep(0.02)
+            await asyncio.sleep(0.2)
+            reader.cancel()
+            player = host.session.players[1]
+            summary = player.summary()
+            await ws.close()
+        await asyncio.sleep(0.2)
+    finally:
+        host.link.close()
+        await server.close()
+        ytrans.close()
+    return yarg.got, presses, summary
+
+
+@pytest.mark.parametrize("delays_ms", [[0] * 10, [5, 40, 12, 80, 25, 60, 3, 33, 90, 15]])
+def test_press_reaches_yarg_at_true_time(delays_ms):
+    got, presses, summary = asyncio.run(_run(delays_ms))
+    kinds = [m["t"] for m in got]
+    assert kinds[0] == "join" and got[0]["inst"] == "drums" and got[0]["s"] == 1
+    assert kinds[-1] == "leave"
+
+    downs = [m for m in got if m["t"] == "in" and m["p"] == 1]
+    assert len(downs) == len(presses)
+    errors_ms = [(m["y"] - (p + YARG_OFFSET_S)) * 1000 for m, p in zip(downs, presses)]
+    # loopback clock sync is sub-millisecond; injected delay must not leak into the stamp
+    assert max(abs(e) for e in errors_ms) < 3.0, errors_ms
+    assert abs(statistics.median(errors_ms)) < 1.5
+
+    # the host measured the delay it was given
+    assert summary["delay_ms"]["p99"] >= max(delays_ms) - 2
+    assert summary["inputs"] == 2 * len(presses)
+
+
+def test_bad_token_is_refused():
+    async def go():
+        host = Host(Session(token="GOOD22"), port=0)
+        server = TestServer(host.app())
+        await server.start_server()
+        try:
+            async with aiohttp.ClientSession() as http:
+                ws = await http.ws_connect(server.make_url("/ws"))
+                await ws.send_str(json.dumps({"t": "hello", "token": "BAD", "name": "x",
+                                              "inst": "keys", "rid": "rid-12345678"}))
+                msg = json.loads((await ws.receive()).data)
+                closed = (await ws.receive()).type
+                return msg, closed, dict(host.session.players)
+        finally:
+            await server.close()
+
+    msg, closed, players = asyncio.run(go())
+    assert msg["t"] == "error" and "link" in msg["msg"]
+    assert closed in (aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.CLOSED)
+    assert players == {}
+
+
+def test_status_and_pages_served():
+    async def go():
+        host = Host(Session(token="ABC234"), port=0)
+        server = TestServer(host.app(), host="127.0.0.1")
+        await server.start_server()
+        try:
+            async with aiohttp.ClientSession() as http:
+                idx = await http.get(server.make_url("/?s=ABC234"))
+                js = await http.get(server.make_url("/static/controller.js"))
+                st = await (await http.get(server.make_url("/api/status"))).json()
+                qr = await http.get(server.make_url("/qr.svg"))
+                return idx.status, js.status, st, qr.status, await qr.text()
+        finally:
+            await server.close()
+
+    idx, js, st, qr, svg = asyncio.run(go())
+    assert (idx, js, qr) == (200, 200, 200)
+    assert st["token"] == "ABC234" and st["urls"][0].endswith("/?s=ABC234")
+    assert st["yarg"]["connected"] is False
+    assert svg.lstrip().startswith("<svg")

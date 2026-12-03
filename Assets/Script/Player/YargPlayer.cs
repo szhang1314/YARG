@@ -22,6 +22,15 @@ namespace YARG.Player
         /// </summary>
         public bool SittingOut;
 
+        /// <summary>
+        /// Remote Play: how far (seconds, at 1x speed) this player's engine runs behind the song.
+        /// Unlike input calibration it does not move input timestamps, so a press stamped with
+        /// the moment it happened on a phone, but delivered over Wi-Fi up to this late, is still
+        /// in the engine's future when it arrives and is judged at its true time. Not saved;
+        /// set by <see cref="YARG.Integration.RemotePlay.RemotePlayController"/> between songs.
+        /// </summary>
+        public double RemoteEngineLag;
+
         public bool InputsEnabled { get; private set; }
         public ProfileBindings Bindings { get; private set; }
 
