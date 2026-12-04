@@ -44,54 +44,46 @@ namespace YARG.Menu.Main
                 SettingsMenu.Instance.gameObject.SetActive(true);
             }
 
-            AddRemotePlayEntry();
+            ReplaceCreditsWithRemotePlay();
         }
 
         /// <summary>
-        /// Adds the "Remote Play" entry above Credits by cloning that entry, so it matches the
-        /// menu's look without a prefab edit.
+        /// The fork has no Credits entry: that slot becomes "Remote Play" (same look and menu
+        /// position, no prefab edit).
         /// </summary>
-        private void AddRemotePlayEntry()
+        private void ReplaceCreditsWithRemotePlay()
         {
-            NavigatableButton credits = null;
+            NavigatableButton entry = null;
             foreach (var button in GetComponentsInChildren<NavigatableButton>(true))
             {
                 if (button.name == "Credits")
                 {
-                    credits = button;
+                    entry = button;
                     break;
                 }
             }
 
-            if (credits == null)
+            if (entry == null)
             {
-                YargLogger.LogWarning("Main menu: no Credits entry to place Remote Play next to");
+                YargLogger.LogWarning("Main menu: no Credits entry to turn into Remote Play");
                 return;
             }
 
-            var entry = Instantiate(credits.gameObject, credits.transform.parent);
             entry.name = "Remote Play";
-            entry.transform.SetSiblingIndex(credits.transform.GetSiblingIndex());
 
-            // The clone carries Credits' click handlers: replace them
+            // The prefab wires Credits on both components: replace, not add to, those handlers
             foreach (var unityButton in entry.GetComponentsInChildren<Button>(true))
             {
                 unityButton.onClick = new Button.ButtonClickedEvent();
             }
 
-            var nav = entry.GetComponent<NavigatableButton>();
-            nav.SetOnClickEvent(RemotePlay);
+            entry.ReplaceOnClickEvent(RemotePlay);
 
             // LocalizeText already set "Credits" on Awake (and then disabled itself)
             var label = entry.GetComponentInChildren<LocalizeText>(true);
             if (label != null)
             {
                 label.GetComponent<TextMeshProUGUI>().text = Localize.Key("Menu.Main.Options.RemotePlay");
-            }
-
-            if (credits.NavigationGroup != null)
-            {
-                credits.NavigationGroup.InsertNavigatableBefore(credits, nav);
             }
         }
 

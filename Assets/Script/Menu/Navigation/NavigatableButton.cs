@@ -31,5 +31,19 @@ namespace YARG.Menu.Navigation
             _onClick.RemoveAllListeners();
             _onClick.AddListener(a);
         }
+
+        /// <summary>
+        /// Like <see cref="SetOnClickEvent"/>, but also switches off the handlers saved in the
+        /// prefab/scene, which RemoveAllListeners leaves in place.
+        /// </summary>
+        public void ReplaceOnClickEvent(UnityAction a)
+        {
+            for (int i = 0; i < _onClick.GetPersistentEventCount(); i++)
+            {
+                _onClick.SetPersistentListenerState(i, UnityEventCallState.Off);
+            }
+
+            SetOnClickEvent(a);
+        }
     }
 }
