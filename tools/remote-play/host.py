@@ -25,7 +25,16 @@ from remote_play.session import Session  # noqa: E402
 from remote_play.yarg_link import YARG_PORT, YargLink  # noqa: E402
 
 
+def _quiet_resets(loop, context) -> None:
+    # On Windows, every phone that drops off without closing (screen lock, Wi-Fi) makes
+    # asyncio print a ConnectionResetError traceback; the event log already says it left.
+    if isinstance(context.get("exception"), ConnectionResetError):
+        return
+    loop.default_exception_handler(context)
+
+
 async def main(args) -> None:
+    asyncio.get_running_loop().set_exception_handler(_quiet_resets)
     session = Session(max_players=args.max_players, token=args.token)
     host = Host(session, args.port)
     host.link = await YargLink.open(port=args.yarg_port, on_message=host.on_yarg_message,

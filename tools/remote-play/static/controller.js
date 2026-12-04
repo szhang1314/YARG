@@ -381,7 +381,8 @@ function showCalibration(firstJoin) {
   $("calib-skip").textContent = firstJoin ? "Skip" : "Cancel";
   $("calib-buttons").classList.remove("hidden");
   $("calib-msg").textContent = "Turn the sound up. You'll hear 4 count-in clicks, then tap anywhere on " +
-    "the screen on every click (16 more). Takes about 15 seconds.";
+    "the screen on every click (16 more). Takes about 15 seconds. No clicks? Turn the volume up, " +
+    "and on iPhone flip the silent switch off.";
 }
 
 function hideCalibration() {
@@ -393,6 +394,7 @@ function hideCalibration() {
 function startCalibration() {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) { $("calib-msg").textContent = "This browser can't play the clicks - set the offset by hand in Settings."; return; }
+  const unmute = unmuteOnIPhone();
   const ctx = new AC({ latencyHint: "interactive" });
   ctx.resume();
   const flash = $("tap-flash"), box = $("calib");
@@ -444,6 +446,7 @@ function startCalibration() {
     box.removeEventListener("pointerdown", onTap);
     flash.className = "";
     ctx.close().catch(() => {});
+    unmute.stop();
     calRun = null;
   }
   function finish() {
@@ -464,6 +467,29 @@ function startCalibration() {
       `${r.spread} ms). Offset set to ${S.offset} ms.`;
   }
   calRun = { stop: cleanup };
+}
+
+// iPhones mute Web Audio when the ring/silent switch is on (it plays as "ambient" sound),
+// so the clicks were silent. Media playback ignores the switch: declare it (iOS 17+), and
+// for older iOS play a silent looping <audio> clip during the check, which switches the
+// page's audio to playback. Must start inside the tap on Start. Harmless elsewhere.
+function unmuteOnIPhone() {
+  try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch { /* old Safari */ }
+  const rate = 8000, n = rate / 10;                       // 0.1 s of silence, 8-bit mono WAV
+  const bytes = new Uint8Array(44 + n);
+  const dv = new DataView(bytes.buffer);
+  const str = (o, s) => { for (let i = 0; i < s.length; i++) bytes[o + i] = s.charCodeAt(i); };
+  str(0, "RIFF"); dv.setUint32(4, 36 + n, true); str(8, "WAVEfmt ");
+  dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+  dv.setUint32(24, rate, true); dv.setUint32(28, rate, true); dv.setUint16(32, 1, true);
+  dv.setUint16(34, 8, true); str(36, "data"); dv.setUint32(40, n, true);
+  bytes.fill(128, 44);                                     // 8-bit silence is 128
+  const url = URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
+  const el = new Audio(url);
+  el.loop = true;
+  el.setAttribute("playsinline", "");
+  el.play().catch(() => { /* not needed or not allowed; Web Audio still tries */ });
+  return { stop() { el.pause(); URL.revokeObjectURL(url); } };
 }
 
 // Lag of each tap behind its nearest beat; drop strays (more than 3 spreads from the
