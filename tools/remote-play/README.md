@@ -48,7 +48,10 @@ The usual problem with phone controllers is that Wi-Fi delay varies from press t
 5-80 ms with spikes), so hits feel random. Remote Play removes that variation:
 
 1. The phone stamps each press with the moment it happened (`event.timeStamp`), minus this
-   phone's touch-screen delay (the "Timing offset" in settings, which the tap test can set).
+   phone's touch-screen delay (the "Timing offset" in settings). The timing check sets it: on
+   a phone's first join (and from Settings) the player taps along to 16 metronome clicks
+   played by the phone, timed at the moment each click leaves the speaker; stray taps are
+   dropped and uneven runs are refused rather than saved.
 2. The host keeps the phone's clock and YARG's input clock aligned by exchanging pings. It
    trusts the fastest round trip, because that is the most accurate sample. It then converts each
    press to YARG's clock.

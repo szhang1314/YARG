@@ -146,6 +146,41 @@ def test_status_and_pages_served():
     assert svg.lstrip().startswith("<svg")
 
 
+def test_newer_tab_takes_the_slot_and_the_old_one_is_told():
+    """Each QR scan opens a new tab with the same rejoin id. The newest wins, the old one is
+    told to stand down, and the player stays connected (no leave sent to YARG)."""
+    async def go():
+        host = Host(Session(token="GOOD22"), port=0)
+        sent = []
+        host._to_yarg = sent.append
+        server = TestServer(host.app(), host="127.0.0.1")
+        await server.start_server()
+        hello = json.dumps({"t": "hello", "token": "GOOD22", "name": "p", "inst": "keys",
+                            "rid": "rid-12345678"})
+        try:
+            async with aiohttp.ClientSession() as http:
+                old = await http.ws_connect(server.make_url("/ws"))
+                await old.send_str(hello)
+                assert json.loads((await old.receive()).data)["t"] == "welcome"
+                new = await http.ws_connect(server.make_url("/ws"))
+                await new.send_str(hello)
+                got_old = []
+                while True:
+                    m = await old.receive()
+                    if m.type != aiohttp.WSMsgType.TEXT:
+                        break
+                    got_old.append(json.loads(m.data)["t"])
+                await asyncio.sleep(0.1)
+                return got_old, host.session.players[1].connected, [m["t"] for m in sent]
+        finally:
+            await server.close()
+
+    got_old, connected, to_yarg = asyncio.run(go())
+    assert "replaced" in got_old, got_old
+    assert connected is True
+    assert "leave" not in to_yarg, to_yarg
+
+
 def test_events_record_refusals_and_phone_reports():
     async def go():
         host = Host(Session(token="GOOD22"), port=0)

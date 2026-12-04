@@ -72,13 +72,24 @@
   <label>Timing offset <b id="off-val">0 ms</b>
     <input id="offset" type="range" min="-60" max="120" step="1" value="0"></label>
   <p class="hint small">If your hits count as late on the shared screen, raise this. It's the touch-screen delay of this phone.</p>
-  <button id="btn-tap" class="chip">Tap test</button>
-  <div id="tap" class="tap hidden"><div id="tap-flash"></div><p id="tap-msg">Tap the screen each time it flashes</p></div>
+  <button id="btn-tap" class="chip">Timing check</button>
   <label class="row"><input id="vibrate" type="checkbox"> Vibrate on hit</label>
   <label class="row"><input id="lefty" type="checkbox"> Mirror lanes (lefty)</label>
   <div class="row">
     <button id="btn-switch" class="chip">Switch instrument</button>
     <button id="btn-close" class="chip">Done</button>
+  </div>
+</section>
+
+<!-- timing check: runs on a phone's first join, and from Settings -->
+<section id="calib" class="screen overlay calib hidden">
+  <h2>Timing check</h2>
+  <p id="calib-msg" class="hint">Turn the sound up. You'll hear 4 count-in clicks, then tap anywhere on the
+    screen on every click (16 more). Takes about 15 seconds.</p>
+  <div id="tap-flash"></div>
+  <div id="calib-buttons" class="row">
+    <button id="calib-start" class="big">Start</button>
+    <button id="calib-skip" class="chip">Skip</button>
   </div>
 </section>
 

@@ -159,9 +159,16 @@ class Host:
                             raise BadMessage("say hello first")
                         player = self._hello(msg)
                         old = self.sockets.get(player.slot)
-                        if old is not None and old is not ws:
-                            await old.close()
+                        # Claim the slot BEFORE closing the old socket: its handler's cleanup
+                        # runs during the close and would otherwise mark this player gone.
                         self.sockets[player.slot] = ws
+                        if old is not None and old is not ws:
+                            # Same phone, newer tab (each QR scan opens one) or a reconnect.
+                            # Tell the old one to stand down, or the two tabs take the slot
+                            # from each other every second and neither stays joined.
+                            await self._send(old, {"t": "replaced"})
+                            await old.close()
+                            self.event(f"{ip}: {player.name} moved to a newer tab or connection")
                         self.event(f"{ip}: {player.name} joined on {player.inst} (P{player.slot})")
                         await self._send(ws, {"t": "welcome", "slot": player.slot,
                                               "inst": player.inst, "margin_ms": player.margin_ms})
@@ -290,6 +297,7 @@ class Host:
 
     def app(self) -> web.Application:
         app = web.Application()
+        app.on_response_prepare.append(_no_stale_static)
         app.router.add_get("/", self.index)
         app.router.add_get("/ws", self.ws_handler)
         app.router.add_get("/host", self.dashboard)
@@ -301,6 +309,13 @@ class Host:
         app.router.add_post("/api/clientlog", self.client_log)
         app.router.add_static("/static", STATIC)
         return app
+
+
+async def _no_stale_static(request: web.Request, response: web.StreamResponse) -> None:
+    """Phones must check for a newer controller.js/css on every load (a cheap 304 when
+    unchanged); otherwise a phone keeps running an old script after the host updates."""
+    if request.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache"
 
 
 def _close_reason(code: int | None) -> str:

@@ -6,7 +6,7 @@ html, body { margin: 0; height: 100%; background: #0b0d12; color: #e8ebf2;
   touch-action: manipulation; }
 /* Playing: every touch is for the game - no zoom, pinch, scroll or pull-to-refresh, including
    the gaps between lanes and the top bar, and the rapid taps of the tap test. */
-#play, #play *, #tap, #tap * { touch-action: none; }
+#play, #play *, #calib, #calib * { touch-action: none; }
 .hidden { display: none !important; }
 .small { font-size: 12px; opacity: .75; }
 .hint { opacity: .8; }
@@ -71,7 +71,9 @@ body.lefty .lanes, body.lefty .drums { flex-direction: row-reverse; }
 .overlay label { display: flex; flex-direction: column; gap: 6px; }
 .overlay label.row, .overlay .row { flex-direction: row; display: flex; gap: 10px; align-items: center; }
 input[type=range] { width: 100%; }
-.tap { position: fixed; inset: 0; background: #0b0d12; display: flex; align-items: center; justify-content: center;
-  flex-direction: column; touch-action: none; }
-#tap-flash { width: 60vmin; height: 60vmin; border-radius: 50%; background: #1b2232; }
+.calib { align-items: center; justify-content: center; text-align: center; }
+.calib .hint { max-width: 32em; }
+#tap-flash { width: 38vmin; height: 38vmin; border-radius: 50%; background: #1b2232; flex: none;
+  transition: background 60ms; }
+#tap-flash.count { background: #5a6890; }
 #tap-flash.on { background: #ffffff; }

@@ -34,23 +34,31 @@ const S = {
   down: new Map(),          // button -> number of fingers/keys holding it
   pointers: new Map(),      // pointerId -> button
   lastTs: 0, retry: null, joined: false,
-  joining: false, tries: 0, helloTimer: null, reported: new Set(),
+  joining: false, tries: 0, helloTimer: null, reported: new Set(), replaced: false,
 };
 
 // ------------------------------------------------------------------ connection
 function connect() {
   clearTimeout(S.retry);
   clearTimeout(S.helloTimer);
+  // One live socket per tab: an earlier attempt (a second tap, a retry) is dropped and its
+  // handlers can no longer touch this tab's state.
+  if (S.ws) {
+    const prev = S.ws;
+    prev.onopen = prev.onmessage = prev.onclose = null;
+    try { prev.close(); } catch { /* already closed */ }
+  }
   let ws;
   try { ws = new WebSocket(`ws://${location.host}/ws`); } catch (e) {
     joinFailed(`this browser can't open the live connection (${e.message || e})`);
     return;
   }
   S.ws = ws;
+  S.replaced = false;
   let opened = false;
   ws.onopen = () => {
     opened = true;
-    send({ t: "hello", token: TOKEN, name: S.name, inst: S.inst, rid: RID });
+    ws.send(JSON.stringify({ t: "hello", token: TOKEN, name: S.name, inst: S.inst, rid: RID }));
   };
   ws.onmessage = (ev) => {
     const now = performance.now();
@@ -60,7 +68,9 @@ function connect() {
     onMessage(m);
   };
   ws.onclose = (ev) => {
+    if (S.ws !== ws) return;
     clearTimeout(S.helloTimer);
+    if (S.replaced) { setConn(false); releaseAll(performance.now(), false); return; }
     setConn(false);
     releaseAll(performance.now(), false);
     if (S.joined) { S.retry = setTimeout(connect, 1000); return; }
@@ -129,6 +139,22 @@ function onMessage(m) {
       $("join").classList.add("hidden"); $("play").classList.remove("hidden");
       $("who").textContent = `${S.name || "Player"} · ${S.inst === "keys" ? "Keys" : "Drums"} · P${S.slot}`;
       setConn(true); render();
+      // First time on this phone: check its timing before playing (Skip is offered).
+      if (!S.calOffered && store.getItem("rp_calibrated") !== "1" && !params.get("demo")) {
+        S.calOffered = true;
+        showCalibration(true);
+      }
+      break;
+    case "replaced":
+      // This phone opened the controller again in another tab (a new QR scan); that tab
+      // has the slot now. Stop here instead of taking it back.
+      S.replaced = true; S.joined = false; S.joining = false;
+      clearTimeout(S.retry); clearTimeout(S.helloTimer);
+      $("play").classList.add("hidden"); $("settings").classList.add("hidden");
+      hideCalibration();
+      $("join").classList.remove("hidden");
+      $("join-msg").textContent = "This controller is open in another tab now. " +
+        "Close this tab, or pick an instrument to play here instead.";
       break;
     case "margin": S.margin = m.ms; stats(); break;
     case "state": S.yarg = m; S.manual = null; render(); break;
@@ -220,7 +246,7 @@ function wirePad(pad, slide) {
 // touch-action stops that on modern browsers; iOS Safari ignores user-scalable=no, so
 // also block its pinch gesture events and multi-finger moves while playing.
 function blockBrowserZoom() {
-  const playing = () => !$("play").classList.contains("hidden") || !$("tap").classList.contains("hidden");
+  const playing = () => !$("play").classList.contains("hidden") || !$("calib").classList.contains("hidden");
   for (const type of ["gesturestart", "gesturechange", "gestureend"]) {
     document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
   }
@@ -315,46 +341,135 @@ $("lefty").checked = S.lefty;
 $("lefty").onchange = (e) => { S.lefty = e.target.checked; store.setItem("rp_lefty", S.lefty ? "1" : "0"); };
 showOffset();
 
-// Tap test: tap along to a steady flash; the median lag of taps behind flashes
-// estimates this phone's touch + screen delay.
-$("btn-tap").onclick = () => {
-  const box = $("tap"), flash = $("tap-flash"), msg = $("tap-msg");
-  const PERIOD = 600, BEATS = 16, SKIP = 4;
-  const flashes = [], taps = [];
-  box.classList.remove("hidden");
-  msg.textContent = "Tap the screen each time it flashes";
-  const start = performance.now() + 800;
-  let beat = 0;
-  function frame(now) {
-    if (beat < BEATS && now >= start + beat * PERIOD) {
-      flash.classList.add("on"); flashes.push(now); beat++;
-      setTimeout(() => flash.classList.remove("on"), 90);
-    }
-    if (beat < BEATS || now < start + BEATS * PERIOD) requestAnimationFrame(frame);
-    else finish();
+// ------------------------------------------------------------------ timing check
+// Tap along to a metronome click played by this phone. People sync to sound much more
+// tightly than to a flash, and in the game they play to the music, so the result is the
+// delay between "I tapped on the beat" and the tap's timestamp: the touch screen's delay
+// plus the player's own habit. Clicks are timed at the moment they leave the speaker
+// (AudioContext.getOutputTimestamp), so the phone's audio delay is not counted.
+const CAL = { PERIOD_S: 0.6, COUNT_IN: 4, BEATS: 16, MIN_GOOD: 10, MAX_SPREAD_MS: 35 };
+let calRun = null;   // the running check, or null
+
+function showCalibration(firstJoin) {
+  releaseAll(performance.now());
+  $("settings").classList.add("hidden");
+  $("calib").classList.remove("hidden");
+  $("calib-start").textContent = "Start";
+  $("calib-skip").textContent = firstJoin ? "Skip" : "Cancel";
+  $("calib-buttons").classList.remove("hidden");
+  $("calib-msg").textContent = "Turn the sound up. You'll hear 4 count-in clicks, then tap anywhere on " +
+    "the screen on every click (16 more). Takes about 15 seconds.";
+}
+
+function hideCalibration() {
+  if (calRun) calRun.stop();
+  $("calib").classList.add("hidden");
+  render();
+}
+
+function startCalibration() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) { $("calib-msg").textContent = "This browser can't play the clicks - set the offset by hand in Settings."; return; }
+  const ctx = new AC({ latencyHint: "interactive" });
+  ctx.resume();
+  const flash = $("tap-flash"), box = $("calib");
+  const total = CAL.COUNT_IN + CAL.BEATS;
+  const t0 = ctx.currentTime + 0.6;
+  const beats = [];
+  for (let i = 0; i < total; i++) {
+    const t = t0 + i * CAL.PERIOD_S;
+    beats.push(t);
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.frequency.value = i < CAL.COUNT_IN ? 1500 : 1000;
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.9, t + 0.002);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(t); osc.stop(t + 0.06);
   }
-  function onTap(e) { e.preventDefault(); taps.push(e.timeStamp); }
-  function finish() {
-    box.removeEventListener("pointerdown", onTap);
-    const lags = [];
-    for (const t of taps) {
-      let best = null;
-      for (const f of flashes.slice(SKIP)) if (best === null || Math.abs(t - f) < Math.abs(best)) best = t - f;
-      if (best !== null && Math.abs(best) < PERIOD / 2) lags.push(best);
-    }
-    lags.sort((a, b) => a - b);
-    if (lags.length < 6) { msg.textContent = "Not enough taps - try again."; }
-    else {
-      const med = Math.round(lags[lags.length >> 1]);
-      S.offset = Math.max(-60, Math.min(120, med));
-      store.setItem("rp_offset", S.offset); showOffset();
-      msg.textContent = `Your taps land ${med} ms after the flash. Offset set to ${S.offset} ms.`;
-    }
-    setTimeout(() => box.classList.add("hidden"), 2200);
-  }
+  // performance.now() at which context time t is heard
+  const heardAt = (t) => {
+    const ts = ctx.getOutputTimestamp ? ctx.getOutputTimestamp() : null;
+    if (ts && ts.performanceTime > 0) return ts.performanceTime + (t - ts.contextTime) * 1000;
+    const lat = ctx.outputLatency || ctx.baseLatency || 0;
+    return performance.now() + (t - ctx.currentTime + lat) * 1000;
+  };
+  const taps = [];
+  const onTap = (e) => { e.preventDefault(); taps.push(e.timeStamp); };
   box.addEventListener("pointerdown", onTap);
-  requestAnimationFrame(frame);
-};
+  $("calib-buttons").classList.add("hidden");
+  $("calib-msg").textContent = "Listen... (count-in)";
+
+  let shown = -1, raf = 0;
+  const frame = () => {
+    const now = performance.now();
+    let i = shown;
+    while (i + 1 < total && now >= heardAt(beats[i + 1])) i++;
+    if (i !== shown) {
+      shown = i;
+      flash.className = i < CAL.COUNT_IN ? "count" : "on";
+      setTimeout(() => { flash.className = ""; }, 90);
+      if (i === CAL.COUNT_IN - 1) $("calib-msg").textContent = "Tap on every click now";
+    }
+    if (now < heardAt(beats[total - 1]) + CAL.PERIOD_S * 700) raf = requestAnimationFrame(frame);
+    else finish();
+  };
+  raf = requestAnimationFrame(frame);
+
+  function cleanup() {
+    cancelAnimationFrame(raf);
+    box.removeEventListener("pointerdown", onTap);
+    flash.className = "";
+    ctx.close().catch(() => {});
+    calRun = null;
+  }
+  function finish() {
+    const heard = beats.slice(CAL.COUNT_IN).map(heardAt);
+    cleanup();
+    const r = calibrationResult(heard, taps);
+    $("calib-buttons").classList.remove("hidden");
+    $("calib-start").textContent = "Again";
+    if (!r.ok) {
+      $("calib-skip").textContent = "Skip";
+      $("calib-msg").textContent = r.why + " Try again - tap on each click, not ahead of it.";
+      return;
+    }
+    S.offset = Math.max(-60, Math.min(120, r.lag));
+    store.setItem("rp_offset", S.offset); store.setItem("rp_calibrated", "1"); showOffset();
+    $("calib-skip").textContent = "Play";
+    $("calib-msg").textContent = `Your taps land ${r.lag} ms after the click (steady to about ` +
+      `${r.spread} ms). Offset set to ${S.offset} ms.`;
+  }
+  calRun = { stop: cleanup };
+}
+
+// Lag of each tap behind its nearest beat; drop strays (more than 3 spreads from the
+// median), then the mean of the rest. Too few or too uneven taps -> ask for another go.
+function calibrationResult(heard, taps) {
+  const half = CAL.PERIOD_S * 500;
+  const lags = [];
+  for (const t of taps) {
+    let best = null;
+    for (const h of heard) if (best === null || Math.abs(t - h) < Math.abs(best)) best = t - h;
+    if (best !== null && Math.abs(best) < half) lags.push(best);
+  }
+  if (lags.length < CAL.MIN_GOOD) {
+    return { ok: false, why: `Only ${lags.length} taps landed near a click (need ${CAL.MIN_GOOD}).` };
+  }
+  const median = (xs) => { const s = xs.slice().sort((a, b) => a - b); return s[s.length >> 1]; };
+  const med = median(lags);
+  const spread = Math.max(1.4826 * median(lags.map((x) => Math.abs(x - med))), 5);
+  const kept = lags.filter((x) => Math.abs(x - med) <= 3 * spread);
+  const lag = Math.round(kept.reduce((a, b) => a + b, 0) / kept.length);
+  if (kept.length < CAL.MIN_GOOD || spread > CAL.MAX_SPREAD_MS) {
+    return { ok: false, why: `Your taps were too uneven to measure (about ${Math.round(spread)} ms apart from beat to beat).` };
+  }
+  return { ok: true, lag, spread: Math.round(spread) };
+}
+
+$("btn-tap").onclick = () => showCalibration(false);
+$("calib-start").onclick = () => startCalibration();
+$("calib-skip").onclick = () => hideCalibration();
 
 tagZones();
 wirePad($("pad-keys"), true);
