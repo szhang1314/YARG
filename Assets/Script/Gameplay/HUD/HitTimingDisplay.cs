@@ -6,8 +6,9 @@ using UnityEngine;
 namespace YARG.Gameplay.HUD
 {
     /// <summary>
-    /// Hit quality under the strike line, Festival style: PERFECT / EARLY / LATE, one colour
-    /// each. Each hit replaces the last message; it disappears 4 s after the last hit.
+    /// Hit quality under the strike line, Festival style: PERFECT / EARLY / LATE for hits (one
+    /// colour each), and TOO EARLY / TOO LATE / MISS in red for misses. Each message replaces
+    /// the last and disappears 4 s after it appeared.
     /// Built in code on its track's HUD (shown for Remote Play players,
     /// <see cref="YARG.Player.YargPlayer.ShowHitTiming"/>).
     /// </summary>
@@ -23,10 +24,12 @@ namespace YARG.Gameplay.HUD
         private static readonly Color PERFECT = new Color32(0xFF, 0xD5, 0x4A, 0xFF);   // gold
         private static readonly Color EARLY = new Color32(0x5C, 0xC8, 0xFF, 0xFF);     // blue
         private static readonly Color LATE = new Color32(0xFF, 0x7A, 0x45, 0xFF);      // orange
+        private static readonly Color MISSED = new Color32(0xFF, 0x4D, 0x4D, 0xFF);    // red
 
         private TextMeshProUGUI _text;
         private CanvasGroup _group;
         private Sequence _anim;
+        private Tween _pendingMiss;
 
         public static HitTimingDisplay Create(Transform parent, TMP_FontAsset font)
         {
@@ -79,14 +82,32 @@ namespace YARG.Gameplay.HUD
             }
         }
 
+        /// <summary>A stray press shortly before a note's window opened (the note is then missed).</summary>
+        public void ShowTooEarly() => Show("TOO EARLY", MISSED);
+
+        /// <summary>A stray press shortly after a missed note's window closed.</summary>
+        public void ShowTooLate() => Show("TOO LATE", MISSED);
+
+        /// <summary>
+        /// A missed note with no stray press before it: shows MISS after <paramref name="delayS"/>
+        /// unless a late press (<see cref="ShowTooLate"/>) or a hit replaces it first.
+        /// </summary>
+        public void ShowMissSoon(float delayS)
+        {
+            _pendingMiss?.Kill();
+            _pendingMiss = DOVirtual.DelayedCall(delayS, () => Show("MISS", MISSED), ignoreTimeScale: true);
+        }
+
         public void Hide()
         {
+            _pendingMiss?.Kill();
             _anim?.Kill();
             if (_group != null) _group.alpha = 0f;
         }
 
         private void Show(string label, Color color)
         {
+            _pendingMiss?.Kill();
             _text.text = label;
             _text.color = color;
             _anim?.Kill();
@@ -99,6 +120,10 @@ namespace YARG.Gameplay.HUD
                 .SetUpdate(true);
         }
 
-        private void OnDestroy() => _anim?.Kill();
+        private void OnDestroy()
+        {
+            _pendingMiss?.Kill();
+            _anim?.Kill();
+        }
     }
 }

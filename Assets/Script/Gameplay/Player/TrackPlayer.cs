@@ -1042,8 +1042,54 @@ namespace YARG.Gameplay.Player
         private bool ShowsHitTiming =>
             Player.ShowHitTiming && !Player.Profile.IsBot && !GameManager.IsSeekingReplay;
 
+        // Why a note was missed. The engine only reports "missed" and "overhit" (a press with
+        // no note in the window), so: a stray press just before a note's window opened = TOO
+        // EARLY; one just after a missed note's window closed = TOO LATE; neither = MISS.
+        private const double STRAY_PRESS_NEAR_S = 0.2;
+        private double _tooEarlyNoteTime = double.NaN;
+        private double _missedNoteTime = double.NaN;
+
+        private void ExplainStrayPress()
+        {
+            double t = Engine.CurrentTime;   // the stray press's time
+            var window = Engine.BaseParameters.HitWindow;
+            double front = Math.Abs(window.GetFrontEnd(window.MaxWindow));
+            double back = window.GetBackEnd(window.MaxWindow);
+
+            if (Engine.NoteIndex < Notes.Count)
+            {
+                double untilNote = Notes[Engine.NoteIndex].Time - t;
+                if (untilNote > front && untilNote <= front + STRAY_PRESS_NEAR_S)
+                {
+                    _tooEarlyNoteTime = Notes[Engine.NoteIndex].Time;
+                    TrackView.HitTiming.ShowTooEarly();
+                    return;
+                }
+            }
+
+            double sinceMiss = t - _missedNoteTime;
+            if (sinceMiss > 0 && sinceMiss <= back + STRAY_PRESS_NEAR_S)
+            {
+                _missedNoteTime = double.NaN;
+                TrackView.HitTiming.ShowTooLate();
+            }
+        }
+
+        private void ExplainMiss(TNote note)
+        {
+            // Already explained by the early press (chords miss several notes at once)
+            if (note.Time == _tooEarlyNoteTime) return;
+            if (note.Time == _missedNoteTime) return;
+
+            _missedNoteTime = note.Time;
+            // wait for a possible late press before calling it a plain miss
+            TrackView.HitTiming.ShowMissSoon((float) (STRAY_PRESS_NEAR_S * 1.1 / GameManager.SongSpeed));
+        }
+
         protected virtual void OnNoteMissed(int index, TNote note)
         {
+            if (ShowsHitTiming) ExplainMiss(note);
+
             if (IsFc)
             {
                 ComboMeter.SetFullCombo(false);
@@ -1071,6 +1117,8 @@ namespace YARG.Gameplay.Player
 
         protected virtual void OnOverhit()
         {
+            if (ShowsHitTiming) ExplainStrayPress();
+
             if (IsFc)
             {
                 ComboMeter.SetFullCombo(false);
