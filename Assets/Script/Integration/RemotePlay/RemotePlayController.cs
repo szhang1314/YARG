@@ -92,6 +92,15 @@ namespace YARG.Integration.RemotePlay
 
         private bool InGameplay => _scene == SceneIndex.Gameplay;
 
+        /// <summary>
+        /// The player list must not be reordered or shrunk: during a song, and while difficulty
+        /// select is open (it walks <see cref="PlayerContainer.Players"/> by index, so a leave
+        /// or an instrument switch there indexes past the end or skips a player).
+        /// </summary>
+        private static bool PlayersLocked(bool inGameplay) =>
+            inGameplay ||
+            FindAnyObjectByType<YARG.Menu.DifficultySelect.DifficultySelectMenu>() != null;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Bootstrap()
         {
@@ -135,7 +144,7 @@ namespace YARG.Integration.RemotePlay
                 }
             }
 
-            if (!InGameplay) ApplyPending();
+            if (!PlayersLocked(InGameplay)) ApplyPending();
 
             if (Time.realtimeSinceStartupAsDouble - _lastStateSent > STATE_RESEND_SECONDS) SendState();
         }
@@ -345,8 +354,10 @@ namespace YARG.Integration.RemotePlay
                 {
                     var slot = GetSlot(s);
                     slot.Connected = true;
-                    // Changing a player's game mode mid-song would break their track; wait.
-                    if (InGameplay && slot.Player != null) slot.PendingJoin = cmd;
+                    // Changing a player's game mode mid-song would break their track (and
+                    // re-adds them at the end of the list), so wait. Brand-new players are
+                    // only appended, which is safe.
+                    if (slot.Player != null && PlayersLocked(InGameplay)) slot.PendingJoin = cmd;
                     else Join(s, slot, cmd);
                     break;
                 }
@@ -356,7 +367,7 @@ namespace YARG.Integration.RemotePlay
                         leaving.Connected = false;
                         leaving.PendingJoin = null;
                         ReleaseAll(leaving);
-                        if (!InGameplay) Leave(leaving);
+                        if (!PlayersLocked(InGameplay)) Leave(leaving);
                     }
                     break;
                 case "margin":
