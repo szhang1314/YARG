@@ -31,6 +31,12 @@ namespace YARG.Player
         /// </summary>
         public double RemoteEngineLag;
 
+        /// <summary>
+        /// Show EARLY/LATE/MISS/EXTRA HIT feedback on this player's highway (Remote Play
+        /// players: tapping glass gives no feel for timing). Not saved.
+        /// </summary>
+        public bool ShowHitTiming;
+
         public bool InputsEnabled { get; private set; }
         public ProfileBindings Bindings { get; private set; }
 

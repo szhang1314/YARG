@@ -32,6 +32,24 @@ namespace YARG.Gameplay.HUD
 
         private HighwayCameraRendering _highwayRenderer;
         private Vector3 _lastTrackPlayerPosition;
+        private HitTimingDisplay _hitTiming;
+        private int _highwayIndex;
+
+        /// <summary>Early/late feedback above the strike line, created on first use.</summary>
+        public HitTimingDisplay HitTiming
+        {
+            get
+            {
+                if (_hitTiming == null)
+                {
+                    var font = GetComponentInChildren<TMPro.TextMeshProUGUI>(true)?.font;
+                    _hitTiming = HitTimingDisplay.Create(_centerElementContainer.parent, font);
+                    UpdateHitTimingPosition(_highwayIndex);
+                }
+
+                return _hitTiming;
+            }
+        }
 
         private const float CENTER_ELEMENT_DEPTH = 0.35f;
 
@@ -134,6 +152,17 @@ namespace YARG.Gameplay.HUD
                 _highwayRenderer.GetTrackPositionScreenSpace(highwayIndex, 0.5f, CENTER_ELEMENT_DEPTH);
             var centerPosition = trackPositionScreenSpace ?? _hiddenPosition;
             _centerElementContainer.transform.position = centerPosition;
+            UpdateHitTimingPosition(highwayIndex);
+        }
+
+        private void UpdateHitTimingPosition(int highwayIndex)
+        {
+            _highwayIndex = highwayIndex;
+            if (_hitTiming == null || _highwayRenderer == null) return;
+
+            _hitTiming.transform.position =
+                _highwayRenderer.GetTrackPositionScreenSpace(highwayIndex, 0.5f, HitTimingDisplay.TRACK_DEPTH)
+                ?? _hiddenPosition;
         }
 
         // Keep the edit box sized to the track bounds and vertically centered to the track.
@@ -259,6 +288,7 @@ namespace YARG.Gameplay.HUD
             _soloBox.ForceReset();
             _textNotifications.ForceReset();
             _countdownDisplay.ForceReset();
+            if (_hitTiming != null) _hitTiming.ResetStats();
         }
 
         private void OnDestroy()

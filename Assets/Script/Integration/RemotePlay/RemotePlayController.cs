@@ -458,6 +458,7 @@ namespace YARG.Integration.RemotePlay
             }
 
             player.RemoteEngineLag = slot.MarginMs / 1000.0;
+            player.ShowHitTiming = true;   // EARLY/LATE on the highway: glass gives no feel for timing
             player.Bindings.AddDevice(slot.Device);
             player.Bindings.ClearBindingsForDevice(slot.Device);
             player.Bindings.SetDefaultBinds(slot.Device);

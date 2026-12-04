@@ -1003,6 +1003,13 @@ namespace YARG.Gameplay.Player
                 _autoCalibrator.RecordAccuracy(note.Time);
             }
 
+            if (ShowsHitTiming)
+            {
+                // The engine is at the hit's input time when it judges it, so this is the
+                // offset that was judged (song time, negative = early).
+                TrackView.HitTiming.ShowHit((Engine.CurrentTime - note.Time) * 1000);
+            }
+
             if (!GameManager.IsSeekingReplay)
             {
                 SetStemMuteState(false);
@@ -1032,8 +1039,13 @@ namespace YARG.Gameplay.Player
             LastCombo = Combo;
         }
 
+        private bool ShowsHitTiming =>
+            Player.ShowHitTiming && !Player.Profile.IsBot && !GameManager.IsSeekingReplay;
+
         protected virtual void OnNoteMissed(int index, TNote note)
         {
+            if (ShowsHitTiming) TrackView.HitTiming.ShowMiss();
+
             if (IsFc)
             {
                 ComboMeter.SetFullCombo(false);
@@ -1061,6 +1073,8 @@ namespace YARG.Gameplay.Player
 
         protected virtual void OnOverhit()
         {
+            if (ShowsHitTiming) TrackView.HitTiming.ShowExtraHit();
+
             if (IsFc)
             {
                 ComboMeter.SetFullCombo(false);
