@@ -1,7 +1,12 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; background: #0b0d12; color: #e8ebf2;
   font: 16px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden;
-  overscroll-behavior: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  overscroll-behavior: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  /* no double-tap zoom anywhere (forms still scroll/pinch on the join screen) */
+  touch-action: manipulation; }
+/* Playing: every touch is for the game - no zoom, pinch, scroll or pull-to-refresh, including
+   the gaps between lanes and the top bar, and the rapid taps of the tap test. */
+#play, #play *, #tap, #tap * { touch-action: none; }
 .hidden { display: none !important; }
 .small { font-size: 12px; opacity: .75; }
 .hint { opacity: .8; }

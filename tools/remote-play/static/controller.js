@@ -216,6 +216,21 @@ function wirePad(pad, slide) {
   pad.addEventListener("contextmenu", (e) => e.preventDefault());
 }
 
+// Fast taps and chords look like double-tap-zoom and pinch-zoom to the browser. CSS
+// touch-action stops that on modern browsers; iOS Safari ignores user-scalable=no, so
+// also block its pinch gesture events and multi-finger moves while playing.
+function blockBrowserZoom() {
+  const playing = () => !$("play").classList.contains("hidden") || !$("tap").classList.contains("hidden");
+  for (const type of ["gesturestart", "gesturechange", "gestureend"]) {
+    document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+  }
+  document.addEventListener("touchmove", (e) => {
+    if (e.touches.length > 1 || playing()) e.preventDefault();
+  }, { passive: false });
+  document.addEventListener("dblclick", (e) => e.preventDefault(), { passive: false });
+}
+blockBrowserZoom();
+
 function tagZones() {
   document.querySelectorAll("#pad-keys .lane").forEach((el, i) => (el.dataset.z = i));
   document.querySelector("#pad-keys .sp").dataset.z = 5;
