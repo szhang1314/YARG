@@ -165,6 +165,8 @@ namespace YARG.Menu.Downloads
         private TextMeshProUGUI _artPlaceholderText;
         private TextMeshProUGUI _info;
         private TextMeshProUGUI _parts;
+        private DownloadDifficultyRings _rings;
+        private GameObject _ringsArea;
         private TextMeshProUGUI _folderLabel;
         private Button _downloadButton;
         private TextMeshProUGUI _downloadLabel;
@@ -881,6 +883,13 @@ namespace YARG.Menu.Downloads
             _parts.rectTransform.TopStrip(210, 130, 25, 25);
             _parts.textWrappingMode = TextWrappingModes.Normal;
 
+            // Quickplay's difficulty rings under the "Difficulty" line (text list if the stock ring is missing)
+            var ringsArea = QolLayout.Rect("Difficulty Rings", right);
+            ringsArea.TopStrip(236, 104, 25, 25);
+            _ringsArea = ringsArea.gameObject;
+            _rings = DownloadDifficultyRings.Create(ringsArea);
+            _ringsArea.SetActive(false);
+
             // Destination folder, right above the download button so it's a deliberate choice
             _folderLabel = QolText.Create("Folder", right, QolTextStyle.Body, size: 19);
             _folderLabel.rectTransform.TopStrip(345, 48, 25, 235);
@@ -1427,6 +1436,7 @@ namespace YARG.Menu.Downloads
             {
                 _info.text = "<alpha=#99>" + Localize.Key(KEY + "SelectPrompt");
                 _parts.text = string.Empty;
+                _ringsArea.SetActive(false);
                 ScheduleArt(null);
                 UpdateDownloadButton();
                 return;
@@ -1461,7 +1471,24 @@ namespace YARG.Menu.Downloads
             AppendLibraryMark(sb, chart);
             _info.text = sb.ToString();
 
-            _parts.text = FormatParts(chart);
+            if (_rings.Available && chart.Parts.Count > 0)
+            {
+                // Rings for what Quickplay shows; GHL parts (no ring there either) stay as text on the heading line
+                _ringsArea.SetActive(true);
+                var extra = _rings.Show(chart);
+                var sb2 = new StringBuilder("<b>").Append(Localize.Key(KEY + "Difficulty")).Append("</b>");
+                foreach (var part in extra)
+                {
+                    sb2.Append("<alpha=#AA>   ").Append(Localize.Key(KEY + "PartName." + part.Part)).Append(": ")
+                        .Append(part.Difficulty).Append("<alpha=#FF>");
+                }
+                _parts.text = sb2.ToString();
+            }
+            else
+            {
+                _ringsArea.SetActive(false);
+                _parts.text = FormatParts(chart);
+            }
 
             ScheduleArt(chart);
             UpdateDownloadButton();

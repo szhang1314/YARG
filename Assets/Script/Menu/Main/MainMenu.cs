@@ -45,7 +45,7 @@ namespace YARG.Menu.Main
             }
 
             // Stock menu layout and sizes. The stock Practice and Profiles buttons call Practice()/Profiles()
-            // below, which open the Practice hub and the Players screen; Add Songs is in Settings > Songs.
+            // below, which open the Practice hub and the Players screen; Add Songs is in Quickplay's More Options.
             ReplaceCreditsWithRemotePlay();
         }
 
