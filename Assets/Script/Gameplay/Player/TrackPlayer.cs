@@ -1044,8 +1044,6 @@ namespace YARG.Gameplay.Player
 
         protected virtual void OnNoteMissed(int index, TNote note)
         {
-            if (ShowsHitTiming) TrackView.HitTiming.ShowMiss();
-
             if (IsFc)
             {
                 ComboMeter.SetFullCombo(false);
@@ -1073,8 +1071,6 @@ namespace YARG.Gameplay.Player
 
         protected virtual void OnOverhit()
         {
-            if (ShowsHitTiming) TrackView.HitTiming.ShowExtraHit();
-
             if (IsFc)
             {
                 ComboMeter.SetFullCombo(false);

@@ -160,9 +160,17 @@ namespace YARG.Gameplay.HUD
             _highwayIndex = highwayIndex;
             if (_hitTiming == null || _highwayRenderer == null) return;
 
-            _hitTiming.transform.position =
-                _highwayRenderer.GetTrackPositionScreenSpace(highwayIndex, 0.5f, HitTimingDisplay.TRACK_DEPTH)
-                ?? _hiddenPosition;
+            // Under the pads/frets: below the strike line, but kept on screen
+            var strike = _highwayRenderer.GetTrackPositionScreenSpace(highwayIndex, 0.5f, 0f);
+            if (strike == null)
+            {
+                _hitTiming.transform.position = _hiddenPosition;
+                return;
+            }
+
+            float y = Mathf.Max(strike.Value.y - HitTimingDisplay.BELOW_STRIKE_LINE * Screen.height,
+                0.03f * Screen.height);
+            _hitTiming.transform.position = new Vector2(strike.Value.x, y);
         }
 
         // Keep the edit box sized to the track bounds and vertically centered to the track.
@@ -288,7 +296,7 @@ namespace YARG.Gameplay.HUD
             _soloBox.ForceReset();
             _textNotifications.ForceReset();
             _countdownDisplay.ForceReset();
-            if (_hitTiming != null) _hitTiming.ResetStats();
+            if (_hitTiming != null) _hitTiming.Hide();
         }
 
         private void OnDestroy()
