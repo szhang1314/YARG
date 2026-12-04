@@ -1,0 +1,768 @@
+# YARG QoL fork
+
+Personal fork of [YARC-Official/YARG](https://github.com/YARC-Official/YARG) carrying small quality-of-life changes.
+
+- Fork: https://github.com/szhang1314/YARG
+- Remotes: `origin` = this fork, `upstream` = YARC-Official/YARG
+- Base: tag **`v0.15.0`**, the latest stable release, which matches the installed game (its log reports `YARG v0.15`).
+  Upstream's README suggests cloning `dev` for development. `dev` has newer features, but it can also have
+  unreleased engine/scoring changes and breakage. This fork tracks releases so it plays like the installed game.
+  Rebase onto a newer release tag when one ships (see below).
+- Each change lives on its own `qol/<name>` branch cut from the release tag. The fork's `master` is left as upstream's.
+
+## Prerequisites
+
+| Tool | Version | Notes |
+|---|---|---|
+| Unity editor | **6000.3.5f2** (changeset `3fa8bc678cb0`) | from `ProjectSettings/ProjectVersion.txt` at `v0.15.0` |
+| Unity Hub | 4.x | needed to sign in and activate a free Personal licence |
+| git-lfs | 3.x | textures, fonts and models are stored in LFS |
+| .NET SDK | 8.x | only needed to build/test `YARG.Core` on its own |
+
+Build support: the project uses the **Mono** scripting backend for Windows (no IL2CPP), so the
+"Windows Build Support (Mono)" that ships with every Windows editor install is enough. No extra modules are needed.
+
+## Clone (fresh machine)
+
+```
+git lfs install
+git clone --recursive https://github.com/szhang1314/YARG.git
+cd YARG
+git remote add upstream https://github.com/YARC-Official/YARG.git
+git fetch upstream --tags
+git checkout qol/vocal-pitch-band     # or whichever qol branch
+git submodule update --init --recursive
+git lfs pull
+```
+
+## Open and build
+
+1. Unity Hub: **Installs > Install Editor > Archive** (or open `unityhub://6000.3.5f2/3fa8bc678cb0` in a browser)
+   and install **6000.3.5f2**.
+2. Unity Hub: **Projects > Add > Add project from disk**, then pick this folder.
+3. Open it. When asked about Safe Mode, click **Ignore** (upstream's instruction: Safe Mode stops the
+   dependency-restoring editor scripts from running). The first import takes a while.
+4. Play in the editor: open the main scene (`Assets/Scenes/PersistentScene.unity`) and press Play.
+   The editor uses the `dev` data folder (see below).
+5. Build a Windows player: **File > Build Profiles**, select **Windows** (target *Windows*, architecture
+   *x86_64*), then use **File > Make Test Build** (YARG's own menu item, in `Assets/Editor/MakeTestBuild.cs`).
+   It asks for an output folder. Use `Builds/` at the repo root (it is gitignored) or any folder outside the repo.
+   The build output is `YARG.exe` plus `YARG_Data/`, etc., in that folder.
+
+**Use "Make Test Build", not plain "Build".** See the next section for why.
+
+## Running next to the installed release (settings isolation)
+
+`Assets/Script/Helpers/PathHelper.cs` picks the data folder under
+`%USERPROFILE%\AppData\LocalLow\YARC\YARG\` at compile time:
+
+| How it was built | Data folder |
+|---|---|
+| Unity editor Play mode | `...\YARG\dev` |
+| **File > Make Test Build** (`YARG_TEST_BUILD`) | `...\YARG\dev` |
+| File > Make Nightly Build (`YARG_NIGHTLY_BUILD`) | `...\YARG\nightly` |
+| Plain File > Build (no define) | `...\YARG\release` (**shared with the installed game. Avoid this.**) |
+
+The installed game uses `...\YARG\release`. A Test Build therefore gets its own settings, profiles, scores and song
+cache. It also shows a "Development Build" watermark and logs more. On first launch, add your song folders in its
+settings. To reuse profiles, copy `release\profiles` into `dev\profiles` by hand while both games are closed.
+
+Any build can also be pointed at a specific folder:
+`YARG.exe -persistent-data-path "D:\yarg-qol-data"`.
+
+Do not run two copies of the game at once if they share a data folder.
+
+## Pulling upstream updates
+
+```
+git fetch upstream --tags
+# when a new release tag ships, e.g. v0.16.0:
+git switch qol/vocal-pitch-band
+git rebase --onto v0.16.0 v0.15.0      # move this branch's commits onto the new release
+git submodule update --init --recursive
+git lfs pull
+git push --force-with-lease origin qol/vocal-pitch-band   # only if you accept rewriting the fork branch
+```
+
+If you'd rather not rewrite history, cut a new branch instead: `git switch -c qol/vocal-pitch-band-0.16 v0.16.0`,
+then `git cherry-pick` the QoL commits onto it. Check `ProjectSettings/ProjectVersion.txt` after each update; a new
+release may require a different Unity editor version.
+
+Unity scenes and prefabs merge badly. Upstream's README describes setting up `UnityYAMLMerge` as the git mergetool.
+These QoL changes avoid touching `.unity`/`.prefab` files where possible.
+
+## Changelog
+
+### qol/download-formats (based on qol/all)
+
+**Every file type Add Songs downloads now ends up playable: .rar/.7z are extracted, and Rock Band files with
+encrypted audio are converted with Onyx when it's installed.** Checked by downloading popular songs of each type
+from each source and running them through YARG.Core's real song scan (`CacheHandler.RunScan`) before and after.
+
+- **File format support** (share = of the RhythmVerse `yarg` listing's directly downloadable links, by first bytes;
+  Encore is all `.sng`; Packs are browse-only):
+
+  | Type | Share | Saved as | Loads in YARG before | After this branch |
+  |------|-------|----------|----------------------|-------------------|
+  | `.sng` (Encore, some RV) | all of Encore | `.sng` file | yes | yes |
+  | `.zip` (CH folder inside) | 32% of RV | extracted folder | yes | yes |
+  | `.zip` holding a Rock Band CON | some RV zips | extracted folder with the CON | only if its audio is unencrypted | converted with Onyx (below) |
+  | CON, unencrypted audio (mogg 0x0A) | ~1 in 7 sampled RV CONs | `_rb3con` file | yes | yes |
+  | CON, encrypted audio (mogg 0x0B-0x0D: Magma/C3 customs) | most RV CONs (65% of RV links are CONs) | `_rb3con` file | **no**: badsongs.txt "Mogg file uses unsupported encryption" | converted to a CH folder with Onyx (about a minute each); without Onyx: "Needs Onyx" + Locate Onyx |
+  | CON holding several songs (pack), encrypted | rare | `_rb3con` file | no | left as-is: Show File, convert with Onyx's Quick Convert |
+  | `.rar` (RAR4 tested; libarchive also reads RAR5) | ~1% of RV, 13 of 64 Packs Drive files | `.rar` file (manual extraction) | no (YARG ignores archives silently) | extracted into a folder with the system's bsdtar |
+  | `.7z` | ~1% of RV, 21 of 64 Packs Drive files | `.7z` file (manual extraction) | no | extracted the same way |
+  | Drive file shared with a `resourcekey` | a few RV links | nothing (Drive sign-in page) | no | downloaded: the key is now passed on |
+  | MediaFire, MEGA, Drive/Dropbox folders, Xbox store pages (official DLC) | ~25% of RV entries | - | browser only | browser only (unchanged) |
+
+- **.rar / .7z** are extracted with `bsdtar` (libarchive), which Windows 10/11 ships as `C:\Windows\System32\tar.exe`
+  (also looked for in `/usr/bin`, Homebrew). Same rules as zips: staged in `<name>.extracting`, a single top folder
+  flattened, `__MACOSX` dropped, absolute/`..` entries refused (listed first, and bsdtar refuses them too), 8 GB cap.
+  Nothing is bundled. Without a bsdtar the old behaviour stays (saved as-is, **Show File**, extract by hand).
+- **Encrypted Rock Band audio**: after each install `ChartConCheck` opens every CON/LIVE package in the result (the
+  file, or the extracted folder) with YARG.Core's `CONFile` and reads each `.mogg`'s version: YARG.Core plays only 0x0A
+  (unencrypted) and 0xF0 (YARG's own); anything else is skipped by the scan. The game never decrypts anything itself.
+  - With **Onyx** (https://github.com/mtolly/onyx, GPL-3.0, a separate program: *not bundled*), the download goes
+    to **Converting** and `OnyxConverter` runs the player's `onyx.exe`: `import <con> --to <tmp>`, adds a `ps` (Clone
+    Hero) target to `song.yml`, `build song.yml --target ps --to <folder>`. The result (song.ini, notes.mid, song.ogg,
+    album art) replaces the CON as `Artist - Song (Charter)/`. Found at `Program Files\OnyxToolkit\onyx.exe` (the
+    installer's default; the desktop exe also runs these commands), or wherever **Locate Onyx...** pointed
+    (`OnyxPath` setting). 15 min timeout; Cancel works mid-conversion and leaves the CON as it was.
+  - Without Onyx: status **Needs Onyx**, a warning toast, the details panel links the Onyx releases page, and the
+    browser button becomes **Locate Onyx...** (file picker; converts right away). A failed conversion shows Onyx's
+    last output line and **Convert with Onyx** retries. Packs of several songs are left to Onyx's Quick Convert.
+  - Stems follow the source: of 6 converted samples one (Them Bones) came out with drums/guitar/rhythm/vocals stems,
+    the other five as a single mixed `song.ogg` (no per-instrument muting on those).
+- **Google Drive**: links carrying `resourcekey=` (files shared before Drive's 2021 change) now pass it on; before,
+  Drive answered with a sign-in page.
+- Not changed: official Xbox store DLC and game rips (encrypted official content) stay browser-only; PS3 `.pkg` and
+  Wii files never appear in the `yarg` listing.
+- Code: `ChartArchives` (bsdtar runner), `ChartConCheck`, `OnyxConverter` (all pure C#), `ChartInstaller` (rar/7z
+  path), `ChartDownloadQueue` (`Converting` state, `EncryptedCons`, `Convert(job)`, `OnyxPath`), `RhythmVerseLinks`,
+  `ChartDownloadMenu` (statuses, hints, Locate Onyx / Convert with Onyx), `SettingsManager.Settings` (`OnyxPath`),
+  `en-US.json`.
+
+### qol/ui-consistency (based on qol/all)
+
+**One main menu, one look.** The QoL screens are now built from runtime clones of stock YARG pieces (header,
+list, rows, sidebar, buttons, fonts, menu palette) through a small kit, and the main menu is regrouped.
+
+#### Menu map
+
+| Main menu | Opens | Notes |
+|---|---|---|
+| Quickplay | stock music library | unchanged |
+| **Practice** | **Practice hub** (`PracticeHubMenu`, `MenuManager.Menu.PracticeHub`) | rows: **Song Practice** (stock practice: music library in Practice mode), **Pitch Practice**, **Improvement** (profile → song → sections); the side panel describes the selected row; Back → main menu |
+| **Players** | one screen, header tabs **Profiles \| Controls** (`PlayersTabs`) | Profiles = our `ProfilesMenu` list; Controls = the stock Profiles/connections screen (`ProfileListMenu`) with the same header injected. **Left/Right** (or clicking a tab) switches; the tabs swap the top menu (`MenuManager.SwapTopMenu`), so Back from either tab returns to the main menu. If `profiles.db` is unavailable, Players opens on Controls |
+| **Download Songs** | Downloads | now a real entry (clone of a main-menu button, placed after Players); the Blue help-bar shortcut and the music library's More Options entry stay |
+| History | stock | |
+| Settings | stock | |
+| Exit | stock | (Credits stays hidden) |
+
+Removed as top-level entries: Pitch Practice, Practice Improvement, Controls, Profiles. Kept paths: a profile
+page's **Practice Improvement →** row; Quickplay's Profile overlay → Create Profile (still ends at the main
+menu; header tabs are hidden while creating); the Who's Playing / no-microphone / no-players hints now say
+**Players → Controls**. The prefab's persistent onClick targets are unchanged (`MainMenu.Practice` now opens the
+hub, `MainMenu.Profiles` opens Players), so there is no prefab edit. `MainMenuLayout` (scroll when offscreen,
+labels fitted left of the socials, Credits hidden) runs after the Download Songs clone is added.
+
+#### The kit (`Assets/Script/Menu/QolKit/`, namespace `YARG.Menu.QolKit`)
+
+Stock pieces are found on the registered menus (`QolStock`: Profiles list, History, Settings), cloned under a hidden
+inactive staging object, stripped of their behaviours (only UnityEngine/TMPro components stay) and placed. A missing
+piece logs once and falls back to a plain equivalent.
+
+| Class | API | Cloned from |
+|---|---|---|
+| `QolScreen` | `Create(name, Menu? menu, sortingOrder?)` → inactive host; `Header`, `Body` (between the 160 px header and the 75 px help bar), `Register()`, `Split(out listArea, out QolPanel sidebar, width = 725, sidebarHeader)` (also static `Split(area, …)`) | Profiles list's canvas + scaler |
+| `QolHeader` | `Create(parent)`; `SetTitle(title, subtitle?)` (single / double header); `SetTabs(IReadOnlyList<QolTab>, selectedId)` (null hides the strip); `ShowTab(id)` (no event); `StepTab(dir)`; `TabChanged`, `Back`; `SelectedTab`, `HasTabs` | History's header (HeaderTabs, red back button, gradients) |
+| `QolList` | `Create(name, parent)`; `AddRow(text, detail?, height = 64, confirmOnClick)`, `AddLabel`, `AddSection(text)`, `AddCustomRow(height, navigatable)` + `Commit(row, navigate = true)`; `Clear()`, `SelectedRow`, `SelectedIndex`, `Select(i)`, `ScrollTo`; `SelectionChanged` (keyboard/controller selection scrolls into view) | Profiles list's ScrollView; profile row (background, 2 px border, SelectionGradient highlight); list header |
+| `QolPanel` | `Create(name, parent, header = true, headerHeight = 90)` → `Rect`, `Body`, `Title`; `Strip(name, parent)`; `ListBackground(name, parent)` | Profiles sidebar art + its header strip; list background |
+| `QolButton` | `Create(name, parent, background, onClick, out label, fontSize?)`; `CreateChip(name, parent, out label, fontSize?)` → `QolNavItem`; `SetColor(button, label, bg)` | the sidebar's Edit Profile round button |
+| `QolInput` | `Create(name, parent, placeholder, fontSize?)` | Settings search field |
+| `QolNavItem` | `Confirmed`, `Adjusted(dir)`, `SelectedChanged`, `ConfirmOnClick` | (was `DownloadNavItem`) |
+| `QolText` | `Create(name, parent, QolTextStyle, alignment, size?)`, `Apply(text, style, size?)`, `Font/Size/ColorOf(style)`. Styles: Title, Subtitle, Section, Row, RowDetail, PanelTitle, Body, Caption, Button | font/size/style read from stock TMPs (header title, sub header, list header, profile name, setting description, sidebar title, button label) |
+| `QolColors` | `Text, Dim, Disabled, Section, Accent, Highlight, Positive, Negative, Warning, ButtonPrimary/Secondary/Cancel/Dark/Disabled`; `Faint(a)`, `WithAlpha`, `Hex`, `Tint`, `TextOn(bg)` | every value is read through the `MenuData.Colors` getter, which returns `MenuSkinManager.ApplyColors(_colors)`, so menu skins apply (verified: nothing reads `_colors` directly, and no hard-coded colour is left in the migrated screens' chrome) |
+| `QolListScreen` | base MonoBehaviour: `Create<T>(menu, name, sidebarWidth)`; `Build()`, `Back()`, `AddEntries`, `OnSelectionChanged`, `OnTabChanged`, `LeftRightSwitchesTabs`; helpers `SetTitle`, `AddHeading/AddLabel/AddRow`, `RebuildScheme` (Green/Red/Up/Down; Left/Right = tabs or Change) | screen + list + side panel + hint caption |
+
+Dialogs stay `DialogManager`; overlays stay `PopupMenu`.
+
+#### Audit (before → after), against stock Profiles list / History / Music Library / Settings
+
+| Screen | Fonts | Colours | Header | Rows / selection | Help bar |
+|---|---|---|---|---|---|
+| Pitch Practice | TMP default font (not Barlow), title 56 bold centred → kit Body/Caption (Barlow via stock TMPs), sizes kept | full-screen (0.02, 0.02, 0.04, .94) overlay, white text, white .6 dim, selection (1, .83, .23) → stock list background art, `QolColors.Text/Dim/Highlight` | none (centred title, no back button) → stock header with title + red back (does what Red does on each screen) | custom 1100×58 rows, white .08 highlight → same rows, `Faint(.08)` highlight, Highlight-coloured text | own schemes on the stock help bar → unchanged |
+| Downloads | Barlow found by name, own sizes → `QolText` styles | `DownloadMenuUi` constants (panel black .55, rows white .05/.08, selected white .20, chips white .10, input black .6, dim white .6) and `#5BD67A / #E8C547 / #FF6B6B` status colours → stock panel/row art, `QolColors.Positive/Highlight/Negative` | own 46 pt bold title + coloured tab chips → stock header, sources as stock header tabs | own alternating rows + white overlay → stock row shell + stock selection gradient; filter chips = stock dark buttons with the stock selection outline | unchanged |
+| Profiles / Improvement (`ProfileMenuBase`) | own title 46 bold, subtitle 24, rows 24, hint 21 → stock header (single/double), Row/RowDetail/Caption styles | black .55 panels, alternating rows, white .20 selection; legend `#73BFFF / #FFD14D` → stock list + sidebar art; graph series and legend from `Accent` (.75 alpha) and `Highlight` | own title text → stock header (+ Players tabs on the list page) | own rows → stock row shell / selection | unchanged scheme; Left/Right also switch Players tabs on the list page |
+| Create flow + tabs | as Profiles | as Profiles | own title → stock header, tabs hidden | Genres/Artists/Songs stay **list rows** (» marks the active one, Left/Right cycle) so navigation is unchanged | unchanged |
+| LineChart | default font labels → `QolText` Caption (axis 18) | grid white .12 → `QolColors.Faint()`; series colours come from the kit | — | — | — |
+| Practice hub / Players | built on the kit | kit | stock header (Players: tabs) | stock list rows | Green/Red/Up/Down (+ Left/Right tab switch on Players) |
+
+**Couldn't match stock exactly:** dense lists use 64 px rows (the stock row is 98) with the Row font at 0.85 so long
+lists fit; Pitch Practice's setup rows stay custom (centred value with clickable < > arrows); the Downloads
+details pane and download queue keep their own layout inside a stock sidebar; Controls keeps its stock
+prefab body, and the injected Players header replaces its `GenericHeader` at runtime; the lane, graph and progress
+bars keep their own drawing.
+
+#### Files
+
+- New: `Assets/Script/Menu/QolKit/*`, `Main/PracticeHubMenu.cs`, `Profiles/PlayersTabs.cs`.
+- Changed: `Main/MainMenu.cs`, `MenuManager.cs` (`Menu.PracticeHub`, `SwapTopMenu`), `Profiles/*Menu*.cs`,
+  `Profiles/LineChart.cs`, `Downloads/ChartDownloadMenu.cs`, `Downloads/ChartPacksPanel.cs`,
+  `PitchPractice/PitchPracticeMenu.cs`, `PitchPractice/PitchPracticeLane.cs` (label font), `en-US.json`
+  (`Menu.PracticeHub.*`, `Menu.Players.*`, main-menu label "Players", colour placeholders in the graph legends,
+  "Players → Controls" hints).
+- Removed: `Downloads/DownloadMenuUi.cs` (`DownloadNavItem` became `QolKit/QolNavItem`).
+- No prefab or scene edits.
+
+### qol/profiles (based on qol/all)
+
+**Profiles are people; instrument connections are controllers.** What stock YARG calls a *profile* (binding,
+instrument, settings) is an **Instrument Connection** in this fork (relabelled strings below). A **Profile** is a
+person. A profile's **recommendations come only from its own picks** (and its onboarding answers), never from what
+it played or on which instrument: in a group rotating instruments, the recommendations follow whoever *picked* the
+song, not whoever happened to play guitar on it. Replaces the qol/people design (a person owning connections),
+which is removed.
+
+- **Storage:** `<persistent data>/profiles.db` (sqlite-net, separate from `scores.db`, whose schema is untouched).
+  Tables: `Profiles` (Id, Name, CreatedAt), `Seeds` (onboarding answers: ProfileId, Kind 0 genre / 1 artist /
+  2 song, Display, Key, SongChecksum, Position), `Picks` (ProfileId, Date, SongChecksum, SongKey, SongName,
+  SongArtist, Genre), `Performances` (ProfileId, Date, ConnectionId, SongChecksum, SongKey, SongName, SongArtist,
+  Genre, Instrument, Difficulty, Percent 0–1, NotesHit, NotesMissed, Score, Stars, IsFc, SongSpeed),
+  `PracticeAttempts` (ProfileId, Date, SongChecksum, SongKey, SongName, SongArtist, SectionLabel, SectionNames
+  `|`-separated, StartTime, EndTime, Speed, Instrument, Difficulty, NotesHit, NotesMissed, Completed),
+  `ConnectionProfiles` (ConnectionId → ProfileId: who last played through a connection) and `Meta`.
+  Deleting a profile deletes all of its rows.
+- **Migration:** a qol/people `people.json` becomes profiles once (same id and name, no answers); each linked
+  connection becomes its "who's playing" default. `people.json` / `peopleLastViewed.json` are renamed to
+  `*.migrated`.
+- **Profiles menu** (main menu → **Profiles**, a runtime clone of a main-menu button placed after History):
+  the list (`+ Create Profile`, then each profile with its pick/play counts; **Yellow** renames, **Blue** deletes
+  after a Cancel/Delete confirmation) and a profile's page: Instrument and Genre filter rows (**Left/Right**, they
+  combine), **Practice Improvement →**, Rename, Delete, then the recent picks and recent plays. The right side is
+  the **performance graph**: accuracy (notes hit %) per play over time, with a rolling average of the last 5 plays,
+  and a stats line (plays, average, last-5 average, FCs). The graph is a small `MaskableGraphic`
+  (`LineChartGraphic`), no packages.
+- **Create profile** (from the list, or from Quickplay's Profile overlay): a name (YARG's rename dialog, unique
+  ignoring case, at most 32 characters) and a menu of three tabs, **Genres / Artists / Songs**, with the hint that
+  *only one is needed*. The chosen tab lists its answers (choose one to remove it) and `+ Add …`, which opens a
+  picker of the library's genres (most songs first), artists or songs (A–Z; **Yellow** searches; already-chosen
+  answers are not listed). Each tab takes 1–10 answers, no repeats (matched on the normalised song key text, so
+  "Beyoncé" = "beyonce"). The same limits are checked again by `ProfileStore.Create` before anything is written.
+  Finishing always lands on the **main menu**.
+- **Seed weighting** (`TasteWeights`, `SongRecommender`): every answer becomes a fading pseudo-pick. A tab shares a
+  budget of 1.5 between its answers (one answer weighs 1.5, like one-and-a-half newest picks; ten weigh 0.15 each),
+  times `fade = max(0, 1 − picks / 10)`: the answers are gone after 10 real picks. A song answer is a seed like a
+  pick (its similar songs) plus the song itself at 0.8 w; an artist answer adds the artist's songs at 0.8 w and the
+  neighbours of up to 5 of them at 0.5 w × similarity; a genre answer adds the library songs whose song.ini genre or
+  similarity genre tags match, at 0.6 w. Reasons: "You chose …", "You like …".
+- **Recommendations** (`SongRecommender.Recommend(profileId, …)`): pick seeds are the profile's last 5 distinct
+  picks (weights 1, .75, .56, .42, .32), `base = Σ weight × similarity` with the same offline fallback as before
+  (same artist 0.55, same genre 0.35), plus the answer terms. `score = base × freshness × genre bonus`: never picked
+  ×1.15, last picked > 30 days ago ×1.05, > 7 days ×0.95, else ×0.85; ×1.10 for a never-picked song sharing a
+  genre with a seed. The last 15 picks are dropped, at most 2 per artist. No instrument, difficulty or tier factor
+  any more (plays are not taste).
+- **Attribution:** *the picking profile gets credit for the pick; everyone who played gets performance credit.*
+  - **Pick:** only a song started from **Quickplay** (song, setlist or show) counts, for Quickplay's current profile.
+    The library arms the pick (`ProfilePicks.Arm`), Difficulty Select commits it when gameplay loads (one pick per
+    song started) and returning to the library disarms it. Practice, Play With Replay and anything reached from
+    History are never picks. Picks are the only taste history.
+  - **Who's playing:** Difficulty Select has a **Who's Playing** row per human player (when profiles exist): No
+    Profile or a profile. It defaults to the last profile used on that connection (`ConnectionProfiles`).
+  - **Performance:** `GameManager.EndSong` writes one `Performances` row per player with a profile, after the stock
+    score write. Bots, sitting out, replays, watching a replay and practice are skipped.
+  - **Practice attempts:** `PracticeManager` logs one attempt per player with a profile when a loop completes or is
+    restarted (`ResetPractice`), when a new section/range is chosen (`SetPracticeSection`), and when practice is
+    quit (`ForceQuitSong`). A cut-short attempt needs at least one hit note; nothing is logged without notes.
+- **Practice Improvement** (main menu → **Practice Improvement**, after Pitch Practice; More Options →
+  **Practice Improvement…** in the Practice library; or a profile's page): choose a profile, then a practiced song
+  (most recent first), then the sections: a **Speed** filter row (All or each speed practiced), then one row per
+  practiced section in song order, "Solo 2: 41% → 78% over 12 tries" (the means of the first 3 and the last 3
+  tries). The selected section is graphed (each try plus a rolling average of 5), next to the **weakest sections**
+  (lowest mean of their last 3 tries).
+- **Quickplay's Profile overlay** (**Select** in the music library, "Profile" in the help bar): the More Options
+  popup opened in a profile mode, same look, navigation and Back. Entries:
+  - **Change Current: <name/None>** → None and every profile; choosing one makes it current and returns to the
+    overlay. The current profile is the picking profile.
+  - **Create Profile…** → the create flow above (the new profile becomes current), ending on the main menu.
+  - With a current profile, the views (the current one marked »): **All Songs** (stock list), **Recommended**
+    (up to 30 songs, best first, each with its reason), **Played** (songs the profile picked or has a performance
+    for, newest pick/play first), **Not Played** (the rest, in the current Sort). Choosing a view applies it and
+    closes the overlay.
+  - Views compose with search, Sort and **Filters**: the view narrows the song set first and the filters apply on
+    top; Recommended recommends *within* the filtered set (stock "Recommended Songs" hides itself under filters,
+    this one does not). Played and Recommended keep their own order (the sort-info banner says so); Not Played
+    follows the Sort.
+  - The header reads `QUICKPLAY · SAM · RECOMMENDED` (`QUICKPLAY · SAM` for All Songs). With None the library is
+    exactly stock. Current profile and view are remembered in `settings.json` (`LibraryProfileId`,
+    `LibraryProfileView`). While a profile is current, stock's connection-based Recommended Songs section is hidden.
+- **Relabelled UI strings** (kept from qol/people, `en-US.json` only, code identifiers unchanged):
+  `Menu.Main.Options.Profiles`, `Menu.ProfileList.Name` ("Instrument Connections"), `Menu.ProfileList.ActiveProfiles`
+  ("Active Connections"), `Menu.ProfileList.AddProfile` ("Add Connection"), `Menu.ProfileInfo.Name` ("Edit
+  Instrument Connection"), `Menu.Toast.ProfileCreated`, `Menu.DifficultySelect.WarningPlayerNoInputDevice`,
+  `Menu.DifficultySelect.WarningVocalistNoMicrophone`, `Menu.MusicLibrary.NoPlayersConnected`,
+  `Menu.PitchPractice.NoMicrophone`.
+- **Removed from qol/people:** `Player/PeopleStore.cs`, `Menu/ProfileList/ProfileSidebar.People.cs` and the
+  sidebar's Person row hooks, `LibraryPerson`/`LibraryPersonSelection`, the Select person switch, the
+  `QueryPlayer(s)RecentPlays` / `GetRecentPlays` / `PlayerPlayRecord` score queries (`Scores/` is stock again), the
+  library edits of qol/recommendations (`MusicLibraryMenu*.cs`, `RecommendedSongs.cs` are back to stock plus small
+  hooks), and their strings.
+- **Tests:** there is no EditMode test assembly; the rules are plain C# (`Profiles/ProfileRules.cs`: form limits,
+  validation, `TasteWeights`, `AttributionRules`) and were checked with an external .NET 8 console harness that links
+  `ProfileRules.cs` and `SongKey.cs` (42 checks).
+
+Files: `Assets/Script/Profiles/` (new: `ProfileRules.cs`, `ProfileRecords.cs`, `ProfileStore.cs`,
+`ProfilePicks.cs`), `Assets/Script/Menu/Profiles/` (new: `ProfileMenuBase.cs`, `ProfilesMenu.cs`,
+`ImprovementMenu.cs`, `LineChart.cs`), `Menu/MusicLibrary/LibraryProfileView.cs` (was `LibraryPerson.cs`),
+`MusicLibraryMenu.ProfileView.cs` (new), `MusicLibraryMenu.cs`, `MusicLibraryMenu.SortFilter.cs`,
+`MusicLibraryMenu.Playlist.cs`, `ViewTypes/SongViewType.cs`, `PopupMenu.cs`, `DifficultySelectMenu.cs`,
+`Gameplay/GameManager.Profiles.cs` (new), `GameManager.cs`, `Gameplay/PracticeManager.Profiles.cs` (new),
+`PracticeManager.cs`, `Menu/Main/MainMenu.cs`, `Menu/MenuManager.cs` (`Profiles`/`Improvement` menus,
+`PopToMainMenu`), `Persistent/GlobalVariables.cs`, `Settings/SettingsManager.Settings.cs`,
+`Song/Recommendations/SongRecommender.cs`, `en-US.json`.
+
+### qol/people (based on qol/all) — superseded by qol/profiles
+
+People owned instrument connections and the recommendations followed the person behind the first signed-in
+connection. Replaced by qol/profiles above (profiles are independent of connections; recommendations follow picks).
+Its `people.json` is migrated into `profiles.db` on first start. Only its UI relabels (Instrument Connections) remain.
+
+### qol/note-skins (based on qol/all)
+
+**Custom note skins: play with your own gem images.** Drop PNGs into a folder, pick the folder per instrument
+connection (YARG profile), and those
+images replace the theme's note models gem type by gem type. Anything the folder doesn't have keeps the selected
+theme's model, so a partial skin works.
+
+- **Folder:** `<persistent data>/custom/noteSkins/<SkinName>/`, e.g. for a Test Build
+  `%USERPROFILE%\AppData\LocalLow\YARC\YARG\dev\custom\noteSkins\My Skin\` (`release\` for a plain build). The folder
+  is created on first use. Images: `.png` (preferred), `.jpg`/`.jpeg`. File names are case-insensitive.
+- **Setting:** Instrument Connections menu (stock YARG's "Profiles"), sidebar, **Note Skin** (right under Note
+  Theme): `Default (theme)` or a folder name. Per instrument connection, like the theme (not per person). The folders are rescanned every time the sidebar opens or shows a profile, and a skin
+  whose files changed is reloaded at the next song. The choice is stored in
+  `<persistent data>/noteSkinSelections.json` (profile id -> folder name), not in the profile itself: `YargProfile`
+  lives in the YARG.Core submodule, which this fork doesn't modify. Hidden for Vocals and Pro Keys.
+- **Clone Hero naming:** there isn't a Clone Hero note skin format to copy. Clone Hero's own docs list highways,
+  backgrounds, icons and colour profiles as custom content, but no notes
+  (https://wiki.clonehero.net/books/clone-hero-manual/page/other-custom-content), and the v1.1 changelogs only mention
+  rebuilt built-in textures (https://clonehero.net/2026/04/30/ch-v1.1-release.html). "CH note skins" in the community
+  replace the game's internal texture atlases (e.g. `fiveFretAtlas.png` through the third-party
+  https://github.com/sergioadair/Cool-Mod-For-CloneHero), with no per-gem files and no documented layout. So the
+  names below are this fork's own, using Clone Hero's lane colour names. Cutting single gems out of a CH atlas
+  and naming them this way works.
+- **File names** (`<c>` = `green`, `red`, `yellow`, `blue`, `orange`. Each lookup tries the names left to right and
+  uses the first file that exists; if none exists, that gem uses the theme model):
+
+  | Gem | Five-fret guitar / bass, 5-lane keys | Drums (4-lane / pro / 5-lane) |
+  |-----|------|------|
+  | Strum note / drum pad | `<c>`, `note` | `<c>`, `note` |
+  | HOPO | `<c>_hopo`, `hopo` | |
+  | Tap | `<c>_tap`, `tap` | |
+  | Open note (full width) | `open` | |
+  | Open HOPO/tap (full width) | `open_hopo` | |
+  | Cymbal | | `<c>_cymbal`, `cymbal` |
+  | Accent / ghost tom | | `<c>_accent`, `accent` / `<c>_ghost`, `ghost`, then the pad names |
+  | Accent / ghost cymbal | | `<c>_cymbal_accent`, `cymbal_accent` / `<c>_cymbal_ghost`, `cymbal_ghost`, then the cymbal names |
+  | Kick (full-width bar) | | `kick` |
+  | Kick in a dedicated kick lane | | `kick_lane` |
+  | Star power version of any image | add `_sp`: `green_sp`, `green_hopo_sp`, `open_sp`, `red_cymbal_sp`, `kick_sp`, ... | |
+
+  Drum colours follow the colour profile's pads: 4-lane red/yellow/blue/green (cymbals use the same colour names),
+  5-lane red/yellow/blue/orange/green. Five-fret and keys share the same images. Wildcard notes, 6-fret and pro keys
+  always use the theme.
+- **Colours:** a lane image (`green.png`) is drawn as-is unless `tint = true`. A generic image (`note.png`, `hopo.png`,
+  `cymbal.png`, ...) is meant to be grey/white and is always multiplied by the colour profile's note colour, so one
+  image can cover every lane. A star power note uses its `_sp` image if there is one; otherwise the normal image is
+  multiplied by the profile's star power colour. Missed notes take the miss colour (tinted) or are greyed (untinted).
+  Drum activation notes pulse only when tinted.
+- **skin.ini** (optional, in the skin folder; `key = value`, `;` comments, sections ignored):
+
+  | Key | Default | Meaning |
+  |-----|---------|---------|
+  | `tint` | `false` | multiply lane images by the colour profile's note colours |
+  | `scale` | `1.0` | gem size multiplier (0.1-3) |
+  | `orientation` | `camera` | `camera`: stand up parallel to the screen (Clone Hero's sprite look); `flat`: lie on the highway, image top pointing down the track |
+  | `sustain_<c>` | (theme) | sustain colour for a lane, `#RRGGBB`, e.g. `sustain_green = #28C83C` (five-fret and keys; not while star power is shown, not when missed) |
+
+- **Size:** gems are 90% of a lane wide (times `scale`), open notes and kicks 95% of the highway; the height follows each
+  image's aspect ratio. So a 128x128 image gives a round gem, and a 1024x80 image a thin bar.
+- **Rendering:** the theme prefab is built as before and a textured quad is added next to the model inside each note
+  group (`NoteSkinQuad`). When a pooled note spawns, its element picks the lane (the colour profile's fret index) and
+  the note group shows either the quad or the theme model. The quad is tilted by the track camera's pitch so it faces
+  the screen, and lifted so its bottom edge sits on the highway; that is computed when the note appears, not every frame.
+  Shader `Assets/Resources/NoteSkinUnlit.shader` (`YARG/NoteSkinUnlit`): unlit, alpha-blended, `Cull Off`, no depth
+  write, queue Transparent+10, `_MainTex * _Color`. It uses `highways.hlsl`'s `YargTransformWorldToHClip`, like the
+  other highway shaders, so gems follow the per-highway cameras, curvature and the far-end fade.
+- **Performance:** each image is loaded once per skin (`Texture2D.LoadImage`, mipmapped, then made GPU-only) with one
+  shared material. Tints go through a `MaterialPropertyBlock` and are only set when they change. The note prefab is
+  built once per theme+style+skin and cached by `ThemeManager` like theme prefabs; pooled notes copy it, so nothing
+  is allocated per note. The quad mesh is shared.
+- **Models:** not supported. `.obj` files are ignored. Images only.
+- **Example skin:** `Assets/StreamingAssets/noteSkins/Example Circles/`, generated by
+  `python tools/make_example_note_skin.py` (Pillow): outlined circles per colour, HOPO (white ring), tap (dark centre),
+  `_sp` strum gems (cyan with a coloured ring), diamond cymbals, open and kick bars, and a commented `skin.ini`. It shows
+  in the dropdown as **Example Circles (example)** with no download needed. A user folder with the same name replaces it.
+  Accents/ghosts fall back to the pad images, and HOPO/tap/cymbal star power to the tinted normal image, so the
+  fallbacks get exercised too.
+
+Known limits:
+- The settings menu's highway preview still shows the theme's notes.
+- Changing a skin's files during a song takes effect at the next song.
+- The skin choice is stored by profile id, so it stays with a profile on this machine only and isn't exported with it.
+
+Files: `Assets/Script/Themes/NoteSkins/NoteSkin.cs` and `NoteSkinManager.cs` (new),
+`Assets/Script/Gameplay/Visuals/TrackElements/NoteSkinQuad.cs` and `INoteSkinTarget.cs` (new), `NoteGroup.cs`,
+`NoteElement.cs`, `Guitar/FiveFretGuitarNoteElement.cs`, `Drums/FourLaneDrumsNoteElement.cs`,
+`Drums/FiveLaneDrumsNoteElement.cs`, `FiveLaneKeys/FiveLaneKeysNoteElement.cs`, `Themes/ThemeManager.cs`,
+`Gameplay/Player/TrackPlayer.cs`, `Menu/ProfileList/ProfileSidebar.cs` + `ProfileSidebar.NoteSkins.cs` (new; the row
+is a runtime copy of the theme row, so no prefab change), `Assets/Resources/NoteSkinUnlit.shader` (new),
+`Assets/StreamingAssets/noteSkins/Example Circles/*` (new), `tools/make_example_note_skin.py` (new), `en-US.json`.
+
+### qol/skins-chart-menu-bg (based on qol/all)
+
+**Three skin additions: per-chart skins, menu skins, and a choice of how global backgrounds rotate.** No scene or
+prefab changed.
+
+**A) Per-chart skins.** A song can carry its own look. It is applied automatically while that song plays and
+reverted when gameplay unloads. Setting: **Graphics > Skins > Use Chart Skins** (default ON).
+
+- **Highway image:** the song folder's `highway.png`, `highway.jpg` or `highway.jpeg`. These are Clone Hero's names
+  for a per-song highway, so charts that already ship one just work. Sources:
+  - [CH wiki, Custom Content > Song-specific Content](https://wiki.clonehero.net/books/guides-and-tutorials/page/custom-content).
+    Clone Hero's toggle for it is "Song Highways".
+  - The [SNG format's file registry](https://github.com/mdsitton/SngFileFormat), which lists `highway.{png,jpg,jpeg}`.
+
+  The image replaces the highway preset's background layer for every track player on the song (parallax 1, as for a
+  preset `background.png`). The side pattern, colours and waviness stay the player's own. Clone Hero's animated
+  `highway.webm` is not supported. CH has no per-song colour or note-skin files.
+- **`yarg_skin.json`** (optional, in the song folder):
+
+  ```json
+  {
+    "highwayPreset": "Name or GUID",
+    "colorProfile":  "Name or GUID",
+    "cameraPreset":  "Name or GUID",
+    "highway": { "BackgroundBaseColor1": "#101020", "BackgroundPatternColor": "#FF66AA", "StarPowerColor": "#00E5FF" }
+  }
+  ```
+
+  - Presets are looked up by GUID or by name (case-insensitive, built-in presets first). An unknown name logs a
+    warning and keeps the player's own preset.
+  - `highway` takes any `HighwayPreset` colour field: `StarPowerColor`, `BackgroundBaseColor1/2/3`,
+    `BackgroundPatternColor`, `BackgroundGrooveBaseColor1/2/3`, `BackgroundGroovePatternColor`. Colours are
+    `#RRGGBB` or `#RRGGBBAA`. The colours are applied to a copy of `highwayPreset`, or of the player's own highway
+    preset if none is named.
+- **.sng:** YARG.Core's public `SngFile` exposes the packed files (its listing names are lowercase), so a
+  `highway.png` or `yarg_skin.json` inside a `.sng` works too. CON packages are not supported.
+- **Players:** each player's in-memory colour profile, camera and highway preset are swapped
+  (`YargPlayer.OverridePresets`) right after `RefreshPresets` in `CreatePlayers`, and restored in
+  `GameManager.OnDestroy`. Only parts the chart defines change. The profile's saved preset ids are never touched.
+  The highway image and camera only affect track players (vocals have neither). Replays of the song get the same
+  skin.
+
+**B) Menu skins.** Folders in `<persistent data>/custom/menuSkins/<Name>/`. Setting: **Graphics > Skins > Menu Skin**
+(Default / one entry per folder; the list is re-read each time the settings are shown), plus **Open Menu Skins
+Folder**.
+
+- **`background.mp4` / `background.webm`** (video, looped, muted) **or `background.png/.jpg/.jpeg`.** Video wins if
+  both exist. The background fills the screen (cropped, not stretched) on an overlay canvas at sorting order -100,
+  so it sits over the 3D menu backdrop (`MenuBackground.prefab`) and under every menu: main menu, music library,
+  settings, profiles and so on.
+  - It is added at runtime by `MainMenuBackground` in the menu scene only.
+  - The score screen keeps its stock backdrop: it has world-space UI that an overlay would cover.
+- **`skin.json`** (optional):
+  - `"accent"` sets `BrightButton`, `HeaderPrimary`, `HeaderSelectedPrimary`, `HeaderSecondary`, `SubheaderPrimary`,
+    `ActionPrimary` and `SetlistPrimary`.
+  - `"text"` sets `BrightText`, `PrimaryText`, `TrackDefaultPrimary` and `TrackSelectedPrimary`.
+  - `"secondaryText"` sets `TrackDefaultSecondary`, `TrackSelectedSecondary` and `HeaderTertiary`.
+  - `"colors": { "<any MenuColors field>": "#hex" }` is applied last.
+  - `"backgroundDim": 0-1` adds a black overlay on the background.
+- **How colours are applied:** through YARG's one central palette, the `MenuColors` asset behind `MenuData.Colors`.
+  The getter now returns a skinned copy (rebuilt only when the skin changes); the asset itself is never modified.
+  Only UI that reads `MenuData.Colors` changes: music library rows and headers, dialog and colored buttons, the
+  Downloads menu, and similar. Colours baked into prefabs stay stock. Already-drawn screens pick up a new skin when
+  redrawn (scroll the list or reopen the menu).
+- **Example skin:** the first time the menuSkins folder is needed (the menu scene loads, or the folder button is
+  pressed) it is created with **`Example/`**: a generated 960x540 purple-to-teal gradient with pink diagonal
+  stripes (`background.png`) and a `skin.json` (pink accent, white text, light-blue secondary text, green/red
+  confirm/cancel, dim 0.2). If you delete it, it is not recreated (only a missing menuSkins folder triggers it).
+
+**C) Global background mode.** **What stock does:** when a song has no background of its own (or Disable Per-Song
+Backgrounds is on) and global backgrounds are enabled, `VenueLoader` lists the venue folder (`*.yarground`, `*.mp4`,
+`*.mov`, `*.webm`, `*.png`, `*.jpg`, `*.jpeg`, subfolders included, plus the launcher's `.yarground` venues). It
+then picks **uniformly at random every song**, with no memory, so repeats are common. Two stock problems:
+
+- An image that fails to load was retried forever (an infinite loop if every image is broken).
+- Upper-case extensions (`.PNG`) were dropped.
+
+New setting **General > Venues/Backgrounds > Global Background Mode**:
+
+- **Shuffle Each Song** (default): a random file, never one of the last 3 picks (or N-1 with N files).
+- **Fixed**: always the file chosen in the new **Fixed Global Background** dropdown, which lists the files above.
+  If that file is missing or can't be loaded, it shuffles instead.
+- **Sequential**: the next file by path order each song, wrapping around. The position is kept in the hidden
+  `LastGlobalBackground` field in settings.json, so it carries across restarts.
+
+A file that fails to load is skipped and the next candidate is tried. Disable Per-Song Backgrounds, Disable Global
+Backgrounds, Disable Default Background and Song Background Opacity work exactly as before. The mode only decides
+which global file is used.
+
+Files:
+
+- New: `Assets/Script/Skins/ChartSkin.cs`, `MenuSkinManager.cs`, `MenuSkinBackground.cs`;
+  `Settings/Types/MenuSkinSetting.cs`, `GlobalBackgroundFileSetting.cs`.
+- Changed: `Venue/VenueLoader.cs` (modes, no-repeat, skip failures), `Player/YargPlayer.cs`
+  (`OverridePresets`/`ClearPresetOverrides`), `Gameplay/GameManager.cs` and `GameManager.Loading.cs` (begin/apply/
+  revert), `Gameplay/Player/TrackPlayer.cs` and `Gameplay/Visuals/TrackMaterial.cs` (chart highway texture),
+  `Menu/Common/Data/MenuData.cs` (skinned palette), `Menu/Main/MainMenuBackground.cs` (adds the background),
+  `Settings/Types/DropdownSetting.cs` and `Menu/Settings/Visuals/DropdownSettingVisual.cs` (`RefreshOnShow` for
+  folder-backed dropdowns), `SettingsManager.cs`, `SettingsManager.Settings.cs`, `en-US.json`.
+
+### qol/recommendations (based on qol/all)
+
+**Song recommendations from a similarity dataset.** Since qol/profiles the recommendations belong to a *profile*
+(a person) and come from its Quickplay picks and onboarding answers only; they are shown by Quickplay's Profile
+overlay (Recommended view), not in the stock "Recommended Songs" section, which is stock again. See qol/profiles for
+the current algorithm, attribution and UI; this entry keeps the similarity data and song matching, which are
+unchanged.
+
+- **Similarity data** (optional): `similarity.json` from `scripts/music_similarity.py` in the rhythm_game_generator
+  repo (MusicBrainz/ListenBrainz/Discogs genres and artist similarity, top 20 similar library songs per song).
+  - Copy it to `<persistent data>/recommendations/similarity.json`, e.g. for a Test Build
+    `%USERPROFILE%\AppData\LocalLow\YARC\YARG\dev\recommendations\similarity.json` (`release\` for a plain build).
+  - Or point at it from `settings.json` (game closed): `"RecommendationsDataPath": "C:\\path\\to\\similarity.json"`
+    (a folder holding `similarity.json` works too). Empty/null = the default location.
+  - Loaded on a background thread when the library opens (≈12 MB, about a second); reloaded when the file changes.
+    The log says `Recommendations: loaded N songs` and `Recommendations: X of Y library songs matched`.
+  - Missing or unreadable file: everything still works with the offline fallback below.
+- **Matching songs to the data:** song key = `key_text(artist) + "|" + key_text(name)`, ported exactly from
+  `rhythm_gen/music_meta.py` (`SongKey.cs`: strip a trailing `HH:MM MM/DD` tag, NFKD, drop combining marks, lowercase,
+  `&` → ` and `, non-`[0-9a-z]` runs → one space, trim). Checked against Python on all 2,375 library entries plus
+  tricky strings (0 differences), and 20 random song.ini songs from the library were all found in the data.
+  If a key is unknown, the chart's path relative to a song folder (or the data's `library_root`) is tried
+  (CON files: the title picks between the songs in one file).
+- **Algorithm:** see qol/profiles. (Originally seeded from the score database's recent plays with instrument,
+  difficulty and tier factors and a Select "person switch"; all of that was removed by qol/profiles.)
+
+Files: `Assets/Script/Song/Recommendations/` (new: `SongKey.cs`, `SimilarityData.cs` (+`SimilarityStore`),
+`LibrarySongKeys.cs`, `SongRecommender.cs`), `Menu/MusicLibrary/LibraryProfile.cs` (new; `LibraryPerson.cs` since
+qol/people), `RecommendedSongs.cs`,
+`MusicLibraryMenu.cs`, `MusicLibraryMenu.SortFilter.cs`, `ViewTypes/SongViewType.cs` (reason text),
+`Scores/ScoreDatabase.cs` (`QueryPlayerRecentPlays`, `PlayerPlayRecord`), `Scores/ScoreContainer.cs`,
+`Settings/SettingsManager.Settings.cs` (`RecommendationsDataPath`), `en-US.json`.
+
+### qol/more-sources (based on qol/all)
+
+**Download Songs gets two more sources: RhythmVerse (searchable) and Packs (browse-only).** Tabs on the title row:
+**Encore | RhythmVerse | Packs**, clickable, or **Start** / **Left/Right** (while browsing results) to switch. Switching
+waits 0.6 s before searching, so cycling through tabs sends no requests. Search text and filters carry over.
+
+- **RhythmVerse** (rhythmverse.co), through the endpoint its own song browser uses (`POST /api/yarg/songfiles/list`, or
+  `/songfiles/search/live` when there's text: `list` refuses text). The `yarg` path limits results to files YARG can
+  play. Every form field was checked against the live server, which rejects fields it doesn't know.
+  - Filters map to `instrument[]`, `tierinstrument[]` + `tier[]` (difficulty needs an instrument there; the status
+    line says so), `song_length[]` (fixed ranges <3/3-5/5-7/7-10/10+ min, so "5-8 min" becomes 5-10 and the status
+    line says it's approximate). The fifth chip is **Sort** (Relevance/Newest/Most Downloaded/Song Title/Artist)
+    instead of Search In: RhythmVerse searches titles, artists and charters at once.
+  - Rows show the file format, size and host; album art from RhythmVerse; library marks use the same index as Encore.
+  - **Download links, by host** (each checked on real links from the listing):
+
+    | Link | In game |
+    |------|---------|
+    | Hosted by RhythmVerse (`/download_file/...`) | downloaded |
+    | Dropbox file (`/s/`, `/scl/fi/`) | downloaded via `dl=1` |
+    | Google Drive file (`/file/d/ID`, `open?id=`, `uc?id=`) | downloaded via `drive.usercontent.google.com/download?id=ID&export=download&confirm=t`; an HTML answer (quota, sign-in) fails with "use Open in Browser"; a `resourcekey` is passed on since qol/download-formats |
+    | Any other URL ending in .sng/.zip/.rar/.7z | tried directly; a web page instead of a file fails the same way |
+    | MediaFire, MEGA, Dropbox/Drive folders, store pages, anything else | **Open in Browser** only (the main button becomes Open in Browser) |
+
+    Every download is checked: HTTP status, `Content-Type: text/html`, Content-Length, then the file's first bytes.
+  - **What gets saved** (by the first bytes, not the URL), in the chosen folder:
+
+    | File | Saved as |
+    |------|----------|
+    | `.sng` | `Artist - Song (Charter).sng` |
+    | `.zip` | extracted into the folder `Artist - Song (Charter)/` (a single top folder inside the zip is flattened; `__MACOSX` skipped; zip-slip safe; 8 GB cap) |
+    | CON / LIVE (Rock Band) | `Artist - Song (Charter)_rb3con` as-is (YARG scans extension-less files as CON) |
+    | `.rar` / `.7z` | since qol/download-formats: extracted like a zip with the system's bsdtar. Without one: `Artist - Song (Charter).rar/.7z` as-is: YARG can't read them, so a toast and the details panel say to extract it, and **Show File** opens it in the file explorer. Not added to the library marks. |
+
+    An existing chart triggers the Replace dialog as before; if the file turns out to be a different type than
+    expected, it gets a " (2)" name instead of overwriting something else.
+- **Packs**: the community "Clone Hero Songs, Setlists, and Backgrounds/Highways Master List" Google Sheet, as sections
+  (Guitar Hero, Rock Band, Community Setlists & Packs, CSC Monthly, Verified Charters, Discographies, Albums...) and
+  their packs (566 links when written). Browse-only: packs are mostly Google Drive folders, which need an API key and
+  hit quota limits, so **Green / Open in Browser** opens each one. **Blue** jumps to the next section, **Orange** opens
+  the sheet itself, **Select** reloads; typing in the search box filters the list locally.
+  - Links come from the sheet's public `htmlview/sheet?headers=false&gid=...` page (one per tab; tabs listed by the
+    `htmlview` page), which keeps cell hyperlinks; the CSV export drops them and the html/xlsx exports and `pubhtml`
+    need a sign-in. Sections are the big (16pt+) cells; a row of plain cells under a section is its column headings.
+  - Cached for a day in `<persistent data>/chart_downloads/packs_sheet.json`; an older copy is used (and labelled) if
+    the sheet can't be fetched. If nothing can be read, the panel says so and offers **Open Sheet in Browser**.
+- **Politeness** (both sources): one search and one download at a time, `User-Agent: YARG-QoL-Fork`, at most two
+  retries with backoff for timeouts/429/5xx.
+- Code: `IChartSource` gained `Website`, `TextFields`, `Sorts` and `GetQueryNotes`; RhythmVerse is a second
+  implementation (`RhythmVerseChartSource`, `RhythmVerseProtocol`, `RhythmVerseLinks`). Shared HTTP code moved to
+  `ChartHttp`, and installing (move/extract) to `ChartInstaller`. The queue takes charts from any source
+  (`RemoteChart.Source`). Packs are a separate provider (`PackSheetSource`, `PackSheetParser`, `ChartPacksPanel`).
+
+### qol/pitch-practice (based on qol/vocal-lane-view)
+
+**Pitch practice mode: sing target pitches and learn to stay inside the scoring band.** Main menu > **Pitch Practice**
+(right under Practice). Everything is built in code as an overlay canvas, so no scene or prefab changed; the menu entry
+is a runtime clone of the Practice button.
+
+- **Setup:** singer (any active profile with a bound microphone), difficulty Easy/Medium/Hard/Expert (the band shown
+  next to it is that profile's engine preset, built with `VocalsPreset.Create`, so Casual/Precision/custom presets
+  count), exercise, hold time (default 1.0 s), reference tone on/off. Choices are remembered until the game closes.
+  - **Random Notes:** 8/12/16/24 notes from Low (G2–G3), Mid (C3–E4), High (A3–C5) or Wide (G2–C5), never the same
+    note twice in a row.
+  - **Scale Walk:** the major scale up and back down from a root note (E2–C5).
+  - **Intervals:** root and root + interval (minor 2nd to octave), alternating.
+- **Practice screen:** a vertical lane showing the target ±7 semitones. The target is drawn like `qol/vocal-pitch-band`
+  draws notes: dim outer band ±`PitchWindow`, solid stripe ±`PitchWindowPerfect`, harmony-1 colour. Pitch labels come
+  from the lane-view helpers (`VocalTrack.GetPitchLabelLevel` / `GetPitchLabelText`). The sung pitch is a needle plus a
+  3-second trail, **folded into the target's octave** exactly as the engine ignores octaves
+  (`min(mod(sang-target,12), mod(target-sang,12))`), coloured green (full credit), yellow (partial) or red (out).
+  A readout shows cents off ("+23¢") and the zone, with the partial credit percentage.
+- **Clearing a note:** each mic update (40 ms) adds `credit × 40 ms` to the note's hold time, where credit is the
+  engine's: 1 inside the perfect window, a linear ramp to 0 at the window edge, 0 outside. The time is cumulative per
+  note (drifting out pauses it, it doesn't reset). Reaching the hold time clears the note and the next one starts.
+- **Reference tone:** a 1 s soft synth tone (fundamental plus a little 2nd/3rd harmonic) before each note, synthesized
+  into an in-memory WAV and played through `GlobalAudioHandler.LoadCustomFile`, the calibrator's path (Unity audio is
+  disabled in this project). The mic is ignored while it plays and for 0.3 s after, so the speaker can't score.
+  Yellow replays it, Blue skips the note, Red ends the session.
+- **Summary:** notes cleared / total, skipped, average pitch error in cents (all voiced frames while singing),
+  time in full credit, partial credit and out of band, session length. Green practises again with the same settings,
+  Red goes back to setup; Red on setup returns to the main menu.
+- **Mic:** the profile's bound `MicDevice` through `MicInputContext` (the class `VocalsPlayer` uses), so the pitch
+  detector, mic sensitivity setting and monitoring are the same as in a song. Leaving the practice screen stops the
+  device's pitch output and clears its queue; the device itself stays bound to the profile.
+
+Known limits:
+- Players with a mic must already be signed in (active profiles). There is no device picker in this screen.
+- The overlay uses TextMeshPro's default font (Liberation Sans), not the menu font.
+- No microphone latency compensation: the trail shows the pitch when its frame arrives.
+
+Files: `Assets/Script/Menu/PitchPractice/PitchPracticeMenu.cs` (new: screens, navigation, mic and scoring loop),
+`PitchPracticeLane.cs` (new: the lane), `PitchPracticeExercise.cs` (new: targets and the engine's credit rule),
+`PitchPracticeTone.cs` (new: reference tone), `Assets/Script/Menu/Main/MainMenu.cs` (menu entry),
+`Menu/Navigation/NavigatableButton.cs` (`ReplaceOnClickEvent`), `Menu/Navigation/NavigationGroup.cs`
+(`InsertNavigatableAfter`), `en-US.json`.
+
+### qol/vocal-lane-view (based on qol/vocal-pitch-band)
+
+**Bigger vocal notes: lane height, pitch zoom and pitch labels, with a live preview.** All new settings are in
+**Settings > Graphics > Gameplay**, below "Show Pitch Window on Vocal Notes". Their defaults reproduce stock exactly.
+
+- **Vocal Lane Height** (1.0–2.0, default 1.0). Makes the lane taller. It is a *vertical-only* stretch of the vocal
+  camera's view, so the scroll speed and the look-ahead time are unchanged. Lyrics and pitch labels are counter-scaled,
+  so they keep their size. The vocal HUD under the lane moves down with it. The lane is capped at runtime: with other
+  instruments' highways on screen, the lane plus its HUD must end above the middle of the screen (highways use the bottom
+  55%), which allows about 1.5 on 16:9. With vocals only, the limit is 85% of the screen, so 2.0 always fits.
+- **Vocal Pitch Zoom** (1.0–3.0, default 1.0). Divides the *minimum* visible span (stock: 20 semitones plus 10% padding)
+  by the zoom. The span never shrinks past the notes of the current range, so notes can't leave the lane. This mirrors
+  how stock already guarantees fit, so zoom 1 is the stock formula unchanged (`VocalTrack.GetViewRange`).
+- **Vocal Zoom Follows Phrases** (default off). Many charts have no range shifts, so their single range covers the whole
+  song and zoom has little room. With this on, the chart's range shifts are replaced by one shift in the gap before each
+  phrase (merged if phrases are under 1 s apart). Each range covers every pitched note that can be on screen until the next
+  shift, including the look-ahead, so incoming notes are never clamped at the edge. Shifts take at most 0.5 s.
+- **Show Pitch Labels on Vocal Lane** (default off). Note names along the left screen edge of the lane, following the
+  view as it shifts and zooms. Only natural notes are labelled, and C carries its octave (C4 = MIDI 60, middle C). The
+  densest set that doesn't overlap is chosen: every natural, then C/E/G, then C/G, then C. At the stock size this is
+  C/E/G; zoom or lane height adds the rest. The labels use the lyric font and material, white at 55% alpha.
+- **Live preview:** the Graphics tab's preview now shows a scaled-down vocal lane across the top of the highway preview,
+  where it sits in game. It is a UI mock (`Settings/Preview/VocalLanePreview.cs`), but it uses `VocalTrack`'s constants and
+  formulas for the view range, semitone height, pitch window band (the selected engine preset, Expert) and label choice.
+  It redraws on every setting change, so it follows the sliders as you drag them.
+
+Known limits:
+- The lane-height stretch also makes the other vocal-track art taller: the pitch arrow, talkies, percussion notes,
+  phrase lines and the countdown. Lyrics and labels are the only things counter-scaled.
+- At a high zoom, a note at the very edge of the range can have its pitch-window band (from `qol/vocal-pitch-band`) poke
+  slightly past the lane edge on Easy/Medium. The note itself always fits.
+- The preview does not apply the runtime height cap, because the cap depends on which players are in the song.
+
+Files: `Assets/Script/Gameplay/Player/Vocals/VocalTrack.cs` (zoomed `GetViewRange`, lane height),
+`VocalTrack.LaneView.cs` (new: phrase-following ranges, pitch labels), `VocalLyricContainer.cs` (lyric counter-scale),
+`Assets/Script/Gameplay/HUD/TrackViewManager.cs` (taller vocal image plus cap),
+`Assets/Script/Gameplay/Visuals/HighwayCameraRendering.cs` (vertical-only stretch),
+`Assets/Script/Settings/Preview/VocalLanePreview.cs` and `Settings/Metadata/PreviewBuilders/VocalLanePreviewBuilder.cs`
+(new: preview), `SettingsManager*.cs`, `en-US.json`.
+
+### qol/chart-downloads (based on qol/vocal-pitch-band)
+
+**Search and download community charts in game, from a dedicated full-screen Downloads menu** (no audio previews).
+Charts come from the Encore index (enchor.us), the same one the open-source downloader Bridge uses.
+
+- **Where:** Main menu, **Blue / key 4 "Download Songs"** in the help bar (also clickable). In the music library:
+  **More Options (Orange) > Download Songs...**. Both open the same menu.
+- **Layout:** search bar on top; a filter row under it; results on the left (name, artist, charter, length and the
+  `IN LIBRARY` / `OTHER CHART IN LIBRARY` mark, plus inline download status/progress and a Download/Cancel button);
+  details on the right (album art, album, year, genre, charter, length, video background yes/no, difficulty per part
+  from Encore's `diff_*`), the destination folder with *Change Folder*, a big Download button, and the download queue.
+- **Search:** type and press Enter (or *Search*); an empty search lists the newest charts. Results load 25 at a time
+  with infinite scroll (mouse wheel, or moving down near the end of the list).
+- **Filters** (cycle with Left/Right or click / right-click; a search runs 0.6 s after the last change):
+  *Instrument* (Any/Guitar/Bass/Drums/Keys), *Min* and *Max Difficulty* (0-6), *Length* (under 3, 3-5, 5-8, over 8,
+  under 10 min) and *Search In* (Everything/Song/Artist/Charter). Encore's quick search ignores difficulty and
+  length, so those filters use Encore's advanced search, which has no free-text field: with text, pick Song/Artist/
+  Charter in *Search In* for them to apply (the status line says so otherwise).
+- **Navigation:** keyboard, controller and mouse, with the help bar. Results: Green = Download, Red = Back,
+  Yellow = Search box, Blue = Filters, Orange = Change Folder, Select = Cancel Download, Up/Down = move. Filters:
+  Green/Right = next value, Left = previous, Blue/Red = back to results. While typing, menu keys are disabled.
+- **Already in library:** marked `IN LIBRARY` (same artist + song + charter) or `OTHER CHART IN LIBRARY` (same artist
+  + song). This is a name match: YARG's song hash is a SHA-1 of the notes file and Encore's `md5` is a different 16-byte
+  hash (it isn't even the MD5 of the .sng), so hashes can't be compared. Case, accents, punctuation and rich text
+  are ignored. Marks update as downloads finish.
+- **Folder:** shown next to the Download button. Defaults to the last-used folder (`LastChartDownloadFolder`), else
+  the first song folder. *Change Folder* (Orange) lists your song folders and *Browse...* (YARG's folder browser); a
+  folder outside your song folders is flagged. With no folder yet, Download asks for one first.
+- **Download queue:** downloads run one at a time in order; each can be cancelled from its row, the details panel, the
+  queue panel or with Select. The `.sng` is downloaded to `<name>.sng.part`, checked (HTTP 200, Content-Length
+  matches, `SNGPKG` header), then moved to `Artist - Name (Charter).sng`. If that file exists you're asked before it's
+  replaced. Charts with a video background are fetched as `_novideo`. Leaving with downloads pending asks first.
+- **Library refresh:** when you leave the menu after at least one download, YARG runs the normal full song scan
+  (from the main menu; from the music library, the library refresh). The scan reuses cached entries, so only new
+  files are parsed.
+- **Politeness:** plain `User-Agent: YARG-QoL-Fork`, `source: "api"` (we never claim to be Bridge or the website).
+  One search at a time (a new one cancels the old), one download at a time, album art only for a selection that
+  has rested 0.35 s (cached), nothing prefetched, and retries limited to 2 (2 s and 4 s backoff).
+- **Sources are pluggable:** `IChartSource` (`SearchAsync` / `DownloadAsync` / `GetAlbumArtAsync`) with one
+  implementation, `EncoreChartSource`.
+
+Files: `Assets/Script/Downloads/*` (source interface, Encore protocol/client, download queue, naming, library index),
+`Assets/Script/Menu/Downloads/*` (the menu, built in code on a host registered with `MenuManager`, so no prefab or
+scene changes), `MenuManager.cs` (`Downloads` menu + `RegisterMenu`), `MenuObject.cs` (`Initialize`),
+`Menu/Main/MainMenu.cs` and `Menu/MusicLibrary/PopupMenu.cs` (entries), `Menu/Common/Dialogs/ListDialog.cs`
+(navigatable list buttons and scroll-follow, used by the folder picker), small hooks in `Dialog.cs` and
+`NavigatableBehaviour.cs`, `SettingsManager.Settings.cs` and `en-US.json`.
+
+### qol/vocal-pitch-band (based on v0.15.0)
+
+**Vocal notes drawn as the true pitch hit window.** Stock YARG draws every vocal note 1.5 semitones thick, no matter
+how far off-pitch you can sing and still score. With this change each note shows the engine's actual window for the
+player's difficulty and engine preset (read live from `VocalsEngineParameters`, so Casual/Precision/custom presets
+are respected):
+
+- **Dim outer band:** ±`PitchWindow` semitones, where credit is nonzero.
+  Defaults are Easy 1.7, Medium 1.4, Hard 1.1, Expert 0.8.
+- **Solid inner stripe:** ±`PitchWindowPerfect` (= `PitchWindow × PerfectPitchPercent`, 0.6 by default), where credit is full.
+- Slides (`+` notes) ramp exactly as before. The band follows the same line, matching `VocalNote.PitchAtSongTime`.
+- **Harmonies:** each part uses the window of the player singing that part. If two players sing the same part, the
+  narrowest window is drawn, so landing inside the band scores for both. If nobody sings a part, the narrowest window
+  of all vocal players is drawn.
+- **Beginner** (window 6.0) lets every pitch score, because the engine's pitch distance ignores octaves and never
+  exceeds 6 semitones. A band would be meaningless there, so the stock note is drawn.
+- Setting: **Settings > Gameplay > "Show Pitch Window on Vocal Notes"** (default ON). Turning it off restores the stock look.
+
+Known limits:
+- The note shader (`VocalsColorFade.shadergraph`) takes alpha only from its screen-edge fade and ignores the colour's
+  alpha. So the outer band is a *dimmed* colour (40% brightness) rather than truly translucent. Real translucency
+  needs the shader graph's Alpha multiplied by `_BaseColor.a`, which is a small edit to make in Unity's Shader Graph editor.
+- A LineRenderer's width is perpendicular to each segment, so on steep slide ramps the band is slightly taller than
+  ±window vertically.
+- On Expert with default settings the stock look was already close to the real window (1.5 vs 1.6 semitones outer,
+  0.94 vs 0.96 inner). The difference is largest on Easy/Medium/Hard and with custom presets.
+
+Files: `Assets/Script/Gameplay/Player/Vocals/VocalTrack.cs` (`SemitoneHeight`, `TryGetPitchWindow`),
+`Assets/Script/Gameplay/Visuals/VocalElements/VocalNoteElement.cs` (band widths and colours),
+`Assets/Script/Settings/SettingsManager*.cs` and `Assets/StreamingAssets/lang/en-US.json` (toggle).

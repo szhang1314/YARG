@@ -28,21 +28,37 @@ namespace YARG.Gameplay.Player
                 Max = max;
             }
 
-            public Range(VocalsRangeShift range)
+            public Range(VocalsRangeShift range, float zoom)
             {
-                // Pad out range based on note width
-                float minPitch = range.MinimumPitch - NOTE_WIDTH_MULTIPLIER / 2;
-                float maxPitch = range.MaximumPitch + NOTE_WIDTH_MULTIPLIER / 2;
-
-                // Ensure range is at least a minimum size
-                float rangeMiddle = (range.MaximumPitch + range.MinimumPitch) / 2;
-                Min = Math.Min(rangeMiddle - (MINIMUM_SEMITONE_RANGE / 2), minPitch);
-                Max = Math.Max(rangeMiddle + (MINIMUM_SEMITONE_RANGE / 2), maxPitch);
-
-                var rangePadding = (Max - Min) * RANGE_PADDING_PERCENT;
-                Min -= rangePadding;
-                Max += rangePadding;
+                GetViewRange(range.MinimumPitch, range.MaximumPitch, zoom, out float min, out float max);
+                Min = min;
+                Max = max;
             }
+        }
+
+        /// <summary>
+        /// Computes the visible pitch range for a range of note pitches.
+        /// </summary>
+        /// <param name="zoom">
+        /// The Vocal Pitch Zoom setting. It divides only the minimum displayed span, so the notes of the
+        /// range always stay on the lane. A zoom of 1 is the stock view.
+        /// </param>
+        public static void GetViewRange(float minNotePitch, float maxNotePitch, float zoom,
+            out float viewMin, out float viewMax)
+        {
+            // Pad out range based on note width
+            float minPitch = minNotePitch - NOTE_WIDTH_MULTIPLIER / 2;
+            float maxPitch = maxNotePitch + NOTE_WIDTH_MULTIPLIER / 2;
+
+            // Ensure range is at least a minimum size
+            float minimumRange = MINIMUM_SEMITONE_RANGE / Math.Max(zoom, 1f);
+            float rangeMiddle = (maxNotePitch + minNotePitch) / 2;
+            viewMin = Math.Min(rangeMiddle - (minimumRange / 2), minPitch);
+            viewMax = Math.Max(rangeMiddle + (minimumRange / 2), maxPitch);
+
+            var rangePadding = (viewMax - viewMin) * RANGE_PADDING_PERCENT;
+            viewMin -= rangePadding;
+            viewMax += rangePadding;
         }
 
         private static readonly int _alphaMultiplier = Shader.PropertyToID("AlphaMultiplier");
@@ -69,7 +85,7 @@ namespace YARG.Gameplay.Player
         /// <summary>
         /// The top edge of the vocal highway track when playing with 1 lyric lane
         /// </summary>
-        private const float TRACK_TOP_ONE_LANE = 1.25f;
+        public const float TRACK_TOP_ONE_LANE = 1.25f;
 
         /// <summary>
         /// The top edge of the vocal highway track when playing with 2 lyric lanes
@@ -84,14 +100,14 @@ namespace YARG.Gameplay.Player
         /// <summary>
         /// The bottom edge of the vocal highway track
         /// </summary>
-        private const float TRACK_BOTTOM = -0.63f;
+        public const float TRACK_BOTTOM = -0.63f;
 
         /// <summary>
         /// The amount of additional padding to apply to the visible semi-tone range, expressed as a percentage.
         /// </summary>
         private const float RANGE_PADDING_PERCENT = 0.1f;
 
-        private const float NOTE_WIDTH_MULTIPLIER = 1.5f;
+        public const float NOTE_WIDTH_MULTIPLIER = 1.5f;
 
         /// <summary>
         /// The minimum vocal range that should be displayed on the vocal highway, in semi-tones.
@@ -195,11 +211,65 @@ namespace YARG.Gameplay.Player
 
         public int LyricLaneCount { get; private set; }
 
+        /// <summary>
+        /// How much taller than stock the vocal lane is drawn (the clamped Vocal Lane Height setting).
+        /// The camera projection stretches the view vertically by this amount.
+        /// </summary>
+        public float LaneHeightMultiplier { get; private set; } = 1f;
+
+        private float _pitchZoom = 1f;
+
         [HideInInspector]
         public bool AllowStarPower;
 
-        public float CurrentNoteWidth =>
-            ((_currentTrackTop - TRACK_BOTTOM) / (_viewRange.Max - _viewRange.Min)) * NOTE_WIDTH_MULTIPLIER;
+        /// <summary>
+        /// The height of one semitone on the track, in world units, for the current view range.
+        /// </summary>
+        public float SemitoneHeight => (_currentTrackTop - TRACK_BOTTOM) / (_viewRange.Max - _viewRange.Min);
+
+        public float CurrentNoteWidth => SemitoneHeight * NOTE_WIDTH_MULTIPLIER;
+
+        /// <summary>
+        /// Gets the pitch window (in semitones either side of the note) to draw for a harmony part.
+        /// The window comes from the live engine parameters of the player(s) singing that part, so
+        /// custom engine presets are respected. If several players sing the part, or nobody does,
+        /// the narrowest window among the candidates is used, so the drawn band scores for all of them.
+        /// </summary>
+        /// <returns>
+        /// False if there is nothing meaningful to draw: no initialized players, or a window of
+        /// 6+ semitones, which lets every pitch score because the engine's distance ignores octaves.
+        /// </returns>
+        public bool TryGetPitchWindow(int harmonyIndex, out float window, out float windowPerfect)
+        {
+            const float MAX_PITCH_DISTANCE = 6f;
+
+            window = float.MaxValue;
+            windowPerfect = 0f;
+
+            bool partHasPlayer = false;
+            foreach (var player in _vocalPlayers)
+            {
+                partHasPlayer |= player.Player?.Profile.HarmonyIndex == harmonyIndex;
+            }
+
+            foreach (var player in _vocalPlayers)
+            {
+                var parameters = player.EngineParams;
+                if (parameters == null ||
+                    (partHasPlayer && player.Player?.Profile.HarmonyIndex != harmonyIndex))
+                {
+                    continue;
+                }
+
+                if (parameters.PitchWindow < window)
+                {
+                    window = parameters.PitchWindow;
+                    windowPerfect = parameters.PitchWindowPerfect;
+                }
+            }
+
+            return window < MAX_PITCH_DISTANCE;
+        }
 
         private void Start()
         {
@@ -217,9 +287,14 @@ namespace YARG.Gameplay.Player
             return _trackCamera;
         }
 
-        public void InitializeCamera(RectTransform vocalsImage)
+        public void InitializeCamera(RectTransform vocalsImage, float laneHeightMultiplier = 1f)
         {
             _vocalsImage = vocalsImage;
+
+            // The taller lane is a vertical-only stretch of the view (see HighwayCameraRendering), so undo
+            // it on the lyric text to keep the lyrics at their normal size.
+            LaneHeightMultiplier = Math.Max(laneHeightMultiplier, 1f);
+            _lyricContainer.SetTextVerticalScale(1f / LaneHeightMultiplier);
 
             // Reset the Rect to full screen. HighwayCameraRendering applies the vocal layout
             // through the orthographic projection matrix.
@@ -263,6 +338,7 @@ namespace YARG.Gameplay.Player
             }
 
             _vocalsTrack = _originalVocalsTrack.Clone();
+            _pitchZoom = SettingsManager.Settings.VocalPitchZoom.Value;
 
             float scalingFactor;
 
@@ -375,6 +451,8 @@ namespace YARG.Gameplay.Player
                 _vocalsTrack.RangeShifts.Add(new(48, 72, 0, 0, 0, 0));
             }
 
+            ApplyPhraseFollowingRanges();
+
             // Set pitch range
             SetRange(_vocalsTrack.RangeShifts[0]);
 
@@ -471,6 +549,8 @@ namespace YARG.Gameplay.Player
                 }
             }
 
+            UpdatePitchLabels();
+
             // Try to spawn lyrics and notes
             UpdateSpawning();
 
@@ -515,7 +595,7 @@ namespace YARG.Gameplay.Player
         private void SetRange(VocalsRangeShift range)
         {
             _previousRange = _viewRange;
-            _targetRange = new Range(range);
+            _targetRange = new Range(range, _pitchZoom);
             _viewRange = _targetRange;
 
             _changeStartTime = range.Time;
@@ -528,7 +608,7 @@ namespace YARG.Gameplay.Player
         private void StartRangeChange(VocalsRangeShift range)
         {
             _previousRange = _viewRange;
-            _targetRange = new Range(range);
+            _targetRange = new Range(range, _pitchZoom);
 
             _changeStartTime = range.Time;
             _changeEndTime = range.Time + Math.Max(MINIMUM_SHIFT_TIME, range.TimeLength);
@@ -593,6 +673,7 @@ namespace YARG.Gameplay.Player
             }
 
             _vocalsTrack = _originalVocalsTrack.CloneInTickRange(start, end);
+            ApplyPhraseFollowingRanges();
             var parts = _vocalsTrack.Parts;
             for (int i = 0; i < parts.Count; i++)
             {

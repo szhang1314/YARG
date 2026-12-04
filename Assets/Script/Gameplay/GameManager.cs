@@ -27,6 +27,7 @@ using YARG.Player;
 using YARG.Replays;
 using YARG.Scores;
 using YARG.Settings;
+using YARG.Skins;
 using YARG.Venue.Characters;
 using YARG.Venue.VenueCamera;
 
@@ -253,6 +254,16 @@ namespace YARG.Gameplay
 
             // Reset sleep timeout setting
             Screen.sleepTimeout = _originalSleepTimeout;
+
+            // Give players their own presets back and drop the chart skin
+            if (YargPlayers != null)
+            {
+                foreach (var player in YargPlayers)
+                {
+                    player.ClearPresetOverrides();
+                }
+            }
+            ChartSkin.End();
         }
 
         private void Update()
@@ -632,6 +643,7 @@ namespace YARG.Gameplay
             };
 
             RecordScores(replayInfo);
+            RecordProfilePerformances();
 
             // Go to the score screen
             GlobalVariables.Instance.LoadScene(SceneIndex.Score);
@@ -755,6 +767,12 @@ namespace YARG.Gameplay
 
         public void ForceQuitSong()
         {
+            // QoL profiles: the practice loop in progress counts as an attempt
+            if (IsPractice && PracticeManager != null)
+            {
+                PracticeManager.LogAttempts(completed: false);
+            }
+
             GlobalVariables.State = PersistentState.Default;
             GlobalVariables.Instance.LoadScene(SceneIndex.Menu);
         }

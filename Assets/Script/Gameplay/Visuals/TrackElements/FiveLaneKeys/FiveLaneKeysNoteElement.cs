@@ -200,6 +200,7 @@ namespace YARG.Gameplay.Visuals
             // Set the note color if not hidden
             if (!NoteRef.WasHit)
             {
+                NoteGroup.SetSkinState(NoteRef.Fret, NoteRef.IsStarPower, NoteRef.WasMissed);
                 NoteGroup.SetColorWithEmission(color.ToUnityColor(), colorNoStarPower.ToUnityColor());
 
                 // Set the metal color
@@ -209,7 +210,13 @@ namespace YARG.Gameplay.Visuals
             // The rest of this method is for sustain only
             if (!NoteRef.IsSustain) return;
 
-            _sustainLine.SetState(SustainState, color.ToUnityColor());
+            var sustainColor = color.ToUnityColor();
+            if (!NoteRef.IsStarPower && !NoteRef.WasMissed && TryGetSkinSustainColor(NoteRef.Fret, out var skinColor))
+            {
+                sustainColor = skinColor;
+            }
+
+            _sustainLine.SetState(SustainState, sustainColor);
         }
 
         protected override void HideElement()

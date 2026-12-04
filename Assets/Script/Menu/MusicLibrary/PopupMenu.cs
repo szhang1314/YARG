@@ -10,10 +10,12 @@ using YARG.Core.Song;
 using YARG.Helpers;
 using YARG.Helpers.Extensions;
 using YARG.Localization;
+using YARG.Menu.Downloads;
 using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
 using YARG.Player;
 using YARG.Playlists;
+using YARG.Profiles;
 using YARG.Settings;
 using YARG.Song;
 
@@ -25,6 +27,8 @@ namespace YARG.Menu.MusicLibrary
         {
             Main,
             SortSelect,
+            ProfileMain,
+            ProfileWho,
             GoToSection,
             AddToPlaylist,
         }
@@ -46,8 +50,23 @@ namespace YARG.Menu.MusicLibrary
 
         private State _menuState;
 
+        /// <summary>Main for More Options, ProfileMain for the Profile overlay (QoL). Back returns here.</summary>
+        private State _rootState = State.Main;
+        private bool  _openAsProfile;
+
+        /// <summary>Opens this popup as Quickplay's Profile overlay (Select in the library).</summary>
+        public void OpenProfile()
+        {
+            if (gameObject.activeSelf) return;
+            _openAsProfile = true;
+            gameObject.SetActive(true);
+        }
+
         private void OnEnable()
         {
+            _rootState = _openAsProfile ? State.ProfileMain : State.Main;
+            _openAsProfile = false;
+
             Navigator.Instance.PushScheme(new NavigationScheme(new()
             {
                 NavigationScheme.Entry.NavigateUp,
@@ -55,19 +74,19 @@ namespace YARG.Menu.MusicLibrary
                 NavigationScheme.Entry.NavigateSelect,
                 new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", () =>
                 {
-                    if (_menuState == State.Main)
+                    if (_menuState == _rootState)
                     {
                         gameObject.SetActive(false);
                     }
                     else
                     {
-                        _menuState = State.Main;
+                        _menuState = _rootState;
                         UpdateForState();
                     }
                 })
             }, false));
 
-            _menuState = State.Main;
+            _menuState = _rootState;
             UpdateForState();
         }
 
@@ -91,6 +110,12 @@ namespace YARG.Menu.MusicLibrary
                     break;
                 case State.SortSelect:
                     CreateSortSelect();
+                    break;
+                case State.ProfileMain:
+                    CreateProfileMain();
+                    break;
+                case State.ProfileWho:
+                    CreateProfileWhoSelect();
                     break;
                 case State.GoToSection:
                     CreateGoToSection();
@@ -127,6 +152,28 @@ namespace YARG.Menu.MusicLibrary
                 _musicLibrary.RefreshSongs();
                 gameObject.SetActive(false);
             });
+
+            CreateItem("DownloadSongs", () =>
+            {
+                // Close the popup first; the downloads menu covers the library until it is left
+                var library = _musicLibrary;
+                gameObject.SetActive(false);
+                ChartDownloadMenu.Open(() =>
+                {
+                    library.RefreshSongs();
+                    return UniTask.CompletedTask;
+                });
+            });
+
+            // QoL: practice history per section, from the Practice library
+            if (MusicLibraryMenu.LibraryMode == MusicLibraryMode.Practice)
+            {
+                CreateItem("PracticeImprovement", () =>
+                {
+                    gameObject.SetActive(false);
+                    YARG.Menu.Profiles.ImprovementMenu.Open(LibraryProfileView.WhoId);
+                });
+            }
 
             if (_musicLibrary.MenuState != MenuState.PlaylistSelect)
             {
@@ -404,6 +451,71 @@ namespace YARG.Menu.MusicLibrary
                 }
             }
         }
+
+        /// <summary>
+        /// The Profile overlay (QoL): Change Current, Create Profile, then the views (only with a current
+        /// profile). Choosing a view applies it and closes.
+        /// </summary>
+        private void CreateProfileMain()
+        {
+            SetLocalizedHeader("Profile");
+
+            CreateItem("ChangeCurrentProfile", LibraryProfileView.WhoName(LibraryProfileView.Who), () =>
+            {
+                _menuState = State.ProfileWho;
+                UpdateForState();
+            });
+
+            CreateItem("CreateProfile", () =>
+            {
+                // The create flow ends on the main menu, like creating from the Profiles menu
+                gameObject.SetActive(false);
+                YARG.Menu.Profiles.ProfilesMenu.OpenCreate(id => LibraryProfileView.SetWho(id));
+            });
+
+            if (LibraryProfileView.Who == null) return;
+
+            foreach (var view in LibraryProfileView.Views)
+            {
+                CreateItemUnlocalized(MarkCurrent(LibraryProfileView.ViewName(view), LibraryProfileView.View == view), () =>
+                {
+                    LibraryProfileView.SetView(view);
+                    _musicLibrary.RefreshProfileView();
+                    gameObject.SetActive(false);
+                });
+            }
+        }
+
+        /// <summary>None and every profile; choosing one makes it current and returns to the overlay.</summary>
+        private void CreateProfileWhoSelect()
+        {
+            SetLocalizedHeader("ChangeCurrentProfile");
+
+            var current = LibraryProfileView.WhoId;
+            CreateItemUnlocalized(MarkCurrent(LibraryProfileView.WhoName(null), current == null), () =>
+            {
+                LibraryProfileView.SetWho(null);
+                _musicLibrary.RefreshProfileView();
+                _menuState = State.ProfileMain;
+                UpdateForState();
+            });
+
+            foreach (var profile in ProfileStore.Profiles)
+            {
+                var id = profile.Id;
+                CreateItemUnlocalized(MarkCurrent(profile.Name, current == id), () =>
+                {
+                    LibraryProfileView.SetWho(id);
+                    _musicLibrary.RefreshProfileView();
+                    _menuState = State.ProfileMain;
+                    UpdateForState();
+                });
+            }
+        }
+
+        /// <summary>"• Sam" for the current choice.</summary>
+        private static string MarkCurrent(string text, bool current) =>
+            current ? Localize.KeyFormat("Menu.MusicLibrary.ProfileControl.Current", text) : text;
 
         private void CreateGoToSection()
         {

@@ -148,7 +148,12 @@ namespace YARG.Menu.MusicLibrary
             var predicate = YARG.Menu.Filters.FiltersMenu.ActiveFilterPredicate;
             bool inLibrary = !PlaylistMode && MenuState == MenuState.Library;
             bool shouldApplyFilters = inLibrary && predicate != null;
-            bool shouldShowFilteredCounts = inLibrary && (_searchField.IsSearching || predicate != null);
+            bool shouldShowFilteredCounts = inLibrary &&
+                (_searchField.IsSearching || predicate != null || LibraryProfileView.IsFiltering);
+
+            // QoL Profile control: the view narrows the song set first, then the filters apply on top
+            if (inLibrary)
+                _sortedSongs = ApplyProfileView(_sortedSongs, predicate);
 
             if (shouldApplyFilters)
                 _sortedSongs = ApplyFilterPredicate(_sortedSongs, predicate);
@@ -371,6 +376,10 @@ namespace YARG.Menu.MusicLibrary
                         Localize.Key("Menu.MusicLibrary.SearchResults"),
                         MenuData.Colors.HeaderSecondary,
                         700);
+                }
+                else if (TrySetProfileViewSortHeader())
+                {
+                    // QoL Profile control: "SHOWING RECOMMENDED FOR SAM" (these views ignore the sort)
                 }
                 else if (SettingsManager.Settings.LibrarySort < SortAttribute.Instrument)
                 {

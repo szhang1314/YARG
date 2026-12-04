@@ -5,6 +5,7 @@ using YARG.Core.Game;
 using YARG.Core.Song;
 using YARG.Player;
 using YARG.Playlists;
+using YARG.Profiles;
 using YARG.Scores;
 using YARG.Song;
 
@@ -35,10 +36,15 @@ namespace YARG.Menu.MusicLibrary
         private PlayerScoreRecord _playerScoreRecord;
         private GameRecord _bandScoreRecord;
 
-        public SongViewType(MusicLibraryMenu musicLibrary, SongEntry songEntry, string context = "library")
+        /// <summary>Why this song is recommended (QoL recommendations), shown after the artist; null elsewhere.</summary>
+        public readonly string Reason;
+
+        public SongViewType(MusicLibraryMenu musicLibrary, SongEntry songEntry, string context = "library",
+            string reason = null)
         {
             _musicLibrary = musicLibrary;
             SongEntry = songEntry;
+            Reason = reason;
             _contentStableId = $"Song:{SongEntry.Hash}_{SongEntry.ActualLocation}";
             _stableId = $"Song:{context}:{_contentStableId}";
         }
@@ -50,7 +56,13 @@ namespace YARG.Menu.MusicLibrary
 
         public override string GetSecondaryText(bool selected)
         {
-            return FormatAs(SongEntry.Artist, TextType.Secondary, selected);
+            if (string.IsNullOrEmpty(Reason))
+            {
+                return FormatAs(SongEntry.Artist, TextType.Secondary, selected);
+            }
+
+            return FormatAs(ZString.Concat(SongEntry.Artist.Original, "  <alpha=#99><i>· ", Reason, "</i>"),
+                TextType.Secondary, selected);
         }
 
 #nullable enable
@@ -165,6 +177,8 @@ namespace YARG.Menu.MusicLibrary
             GlobalVariables.State.ShowSongs.Add(SongEntry);
             GlobalVariables.State.PlayingAShow = false;
 
+            // QoL: the Profile control's Who gets credit for picking it
+            ProfilePicks.Arm(LibraryProfileView.WhoId);
             MenuManager.Instance.PushMenu(MenuManager.Menu.DifficultySelect);
         }
 

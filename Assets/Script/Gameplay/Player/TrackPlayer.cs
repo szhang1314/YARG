@@ -15,6 +15,7 @@ using YARG.Helpers;
 using YARG.Playback;
 using YARG.Player;
 using YARG.Settings;
+using YARG.Skins;
 using YARG.Themes;
 
 namespace YARG.Gameplay.Player
@@ -343,8 +344,11 @@ namespace YARG.Gameplay.Player
 
             var style = VisualStyleHelpers.GetVisualStyle(gameMode, instrument);
 
+            // QoL note skins: the profile's chosen image skin (null = the theme's notes)
+            var noteSkin = Themes.NoteSkins.NoteSkinManager.GetSkinForProfile(Player.Profile.Id);
+
             var themePrefab = ThemeManager.Instance.CreateNotePrefabFromTheme(
-                Player.ThemePreset, style, NotePool.Prefab);
+                Player.ThemePreset, style, NotePool.Prefab, noteSkin);
             NotePool.SetPrefabAndReset(themePrefab);
         }
 
@@ -353,7 +357,7 @@ namespace YARG.Gameplay.Player
 
         protected virtual void FinishInitialization()
         {
-            TrackMaterial.Initialize(Player.HighwayPreset);
+            TrackMaterial.Initialize(Player.HighwayPreset, ChartSkin.Current?.HighwayTexture);
             CameraPositioner.Initialize(Player.CameraPreset);
             FinalizeTrackEffects();
         }

@@ -220,7 +220,7 @@
             "AutoCalibrationScore": "Score saving disabled: Automatic calibration active.",
             "NoFailScore": "Score saving disabled: No fail toggle had to reset fail meter.",
             "ResumeAfterFailInvalidate": "Score saving disabled: Resuming after failure invalidated score.",
-            "ProfileCreated": "Profile created for new device: {0}\nTime to do some YARGin!",
+            "ProfileCreated": "Control created for new device: {0}\nTime to do some YARGin!",
             "TooManyPauses": "Score saving disabled: Too many pauses.",
             "UnsupportedDevice": "Automatic profile creation is not supported for {0}!"
         },
@@ -282,8 +282,10 @@
             "SitOut": "Sit Out",
 			"Disconnect" : "Disconnect",
             "Done": "Done",
-            "WarningPlayerNoInputDevice" : "This player has no input device assigned! Assign one from the Profiles menu.",
-            "WarningVocalistNoMicrophone" : "This vocalist has no microphone assigned! Assign one from the Profiles menu."
+            "WhosPlaying": "Who's Playing",
+            "WhosPlayingNone": "No Profile",
+            "WarningPlayerNoInputDevice" : "This player has no input device assigned! Assign one in Players → Controls.",
+            "WarningVocalistNoMicrophone" : "This vocalist has no microphone assigned! Assign one in Players → Controls."
         },
         "History": {
             "Name": "History",
@@ -305,14 +307,285 @@
             "Options": {
                 "Quickplay": "Quickplay",
                 "Practice": "Practice",
-                "Profiles": "Profiles",
+                "Profiles": "Players",
                 "History": "History",
                 "Settings": "Settings",
                 "Credits": "Credits",
                 "RemotePlay": "Remote Play",
                 "Exit": "Exit"
             },
-            "GoToCurrentlyPlaying": "Go To Currently Playing"
+            "GoToCurrentlyPlaying": "Go To Currently Playing",
+            "DownloadSongs": "Add Songs"
+        },
+        "PracticeHub": {
+            "Title": "Practice",
+            "Subtitle": "Choose how to practice",
+            "Hint": "Back returns to the main menu.",
+            "SongPractice": "Song Practice",
+            "SongPracticeAbout": "Practice a song from your library: pick a section, slow it down, and loop it until it sticks.\n\nThis is YARG's practice mode.",
+            "PitchPractice": "Pitch Practice",
+            "PitchPracticeAbout": "Sing along with target notes and see how close your pitch is, live, on a vocal lane.\n\nNeeds a control with a microphone (Players → Controls).",
+            "Improvement": "Improvement",
+            "ImprovementAbout": "See how your practiced sections improve over your attempts: each section's hit % from your first tries to now, and the weakest sections to work on.\n\nChoose a profile, then a song."
+        },
+        "Players": {
+            "Title": "Players",
+            "Profiles": "Profiles",
+            "Controls": "Controls",
+            "ControlsSubtitle": "Controllers, microphones and their settings"
+        },
+        "Downloads": {
+            "Title": "Download Songs",
+            "Source": "Charts from {0} (enchor.us)",
+            "SearchPlaceholder": "Search songs, artists or charters, then press Enter (empty = newest charts)",
+            "Search": "Search",
+            "SearchAction": "Search",
+            "Searching": "Searching {0}...",
+            "SearchFailed": "Search failed: {0}",
+            "ResultsCount": "{0} charts",
+            "ResultsCountFrom": "{0} charts on {1}",
+            "SwitchSource": "Switch Source",
+            "SortedBy": {
+                "Newest": "newest first",
+                "Downloads": "most downloaded first",
+                "Title": "by song title",
+                "Artist": "by artist"
+            },
+            "DifficultyNeedsInstrument": "Difficulty filters need an instrument on RhythmVerse; pick one to apply them.",
+            "LengthApproximate": "RhythmVerse filters length in fixed ranges (under 3, 3-5, 5-7, 7-10, over 10 min), so a few results fall outside yours.",
+            "TextFieldIgnored": "This source searches every field at once.",
+            "NoResults": "No charts found.",
+            "NewestFirst": "newest first",
+            "LoadingMore": "loading more...",
+            "RangesIgnored": "Difficulty and length filters only apply when \"Search In\" is Song, Artist or Charter (or the search is empty).",
+            "Filters": "Filters",
+            "Results": "Results",
+            "ChangeFilter": "Change",
+            "Any": "Any",
+            "FilterInstrument": "Instrument: {0}",
+            "FilterMinDifficulty": "Min Difficulty: {0}",
+            "FilterMaxDifficulty": "Max Difficulty: {0}",
+            "FilterLength": "Length: {0}",
+            "FilterTextField": "Search In: {0}",
+            "FilterSort": "Sort: {0}",
+            "Sort": {
+                "Default": "Relevance",
+                "Newest": "Newest",
+                "Downloads": "Most Downloaded",
+                "Title": "Song Title",
+                "Artist": "Artist"
+            },
+            "Instrument": {
+                "Any": "Any",
+                "Guitar": "Guitar",
+                "Bass": "Bass",
+                "Drums": "Drums",
+                "Keys": "Keys"
+            },
+            "LengthRange": {
+                "Any": "Any",
+                "Under3": "Under 3 min",
+                "3To5": "3-5 min",
+                "5To8": "5-8 min",
+                "Over8": "Over 8 min",
+                "Under10": "Under 10 min"
+            },
+            "TextField": {
+                "Any": "Everything",
+                "Name": "Song",
+                "Artist": "Artist",
+                "Charter": "Charter"
+            },
+            "PartName": {
+                "guitar": "Guitar",
+                "guitar_coop": "Co-op",
+                "rhythm": "Rhythm",
+                "bass": "Bass",
+                "drums": "Drums",
+                "drums_real": "Pro Drums",
+                "keys": "Keys",
+                "proguitar": "Pro Guitar",
+                "probass": "Pro Bass",
+                "prokeys": "Pro Keys",
+                "guitarghl": "GHL Guitar",
+                "guitar_coop_ghl": "GHL Co-op",
+                "rhythm_ghl": "GHL Rhythm",
+                "bassghl": "GHL Bass",
+                "vocals": "Vocals",
+                "band": "Band"
+            },
+            "SelectPrompt": "Select a chart to see its details.",
+            "Unknown": "Unknown",
+            "Album": "Album: {0}",
+            "Genre": "Genre: {0}",
+            "Charter": "Charter: {0}",
+            "Length": "Length: {0}",
+            "Video": "Video background: {0}",
+            "VideoYes": "Yes (the no-video version is downloaded)",
+            "VideoNo": "No",
+            "File": "File: {0}",
+            "BrowserOnly": "browser only",
+            "Browser": "Browser",
+            "OpenInBrowser": "Open in Browser",
+            "OpenedInBrowser": "Opened in your browser",
+            "NoLink": "This chart has no web link.",
+            "BrowserOnlyHint": "{0} needs a browser visit to download. Save the file into a song folder (extract .zip/.rar/.7z files).",
+            "ShowFile": "Show File",
+            "ExtractNeeded": "Extract it",
+            "ExtractHint": "Saved as {0}. This computer has no .rar/.7z extractor (bsdtar): extract it into the same folder, then rescan.",
+            "ExtractToast": "Saved {0} as {1}. Extract it (YARG can't open .rar/.7z), then rescan your songs.",
+            "Converting": "Converting",
+            "ConvertingHint": "Converting with Onyx (about a minute)...",
+            "ConvertQueued": "Waiting to convert",
+            "EncryptedAudio": "Needs Onyx",
+            "ConvertWithOnyx": "Convert with Onyx",
+            "LocateOnyx": "Locate Onyx...",
+            "NotOnyx": "That is not onyx.exe.",
+            "EncryptedHintNoOnyx": "This Rock Band file has encrypted audio, which YARG can't play. Install Onyx ({0}), then use Locate Onyx to convert it.",
+            "EncryptedHintFailed": "This Rock Band file has encrypted audio, which YARG can't play, and Onyx could not convert it: {0}",
+            "EncryptedHintPack": "This Rock Band pack has encrypted audio, which YARG can't play. Convert it with Onyx's Quick Convert (Rock Band to Clone Hero), then rescan.",
+            "EncryptedToast": "{0} has encrypted Rock Band audio, which YARG can't play. Convert it with Onyx.",
+            "ConvertFailedToast": "Onyx could not convert {0}: {1}",
+            "ConvertedToast": "Downloaded {0} (converted with Onyx)",
+            "Packs": {
+                "Tab": "Packs",
+                "FilterPlaceholder": "Filter packs by name, artist or charter",
+                "Loading": "Loading the community packs list...",
+                "LoadFailed": "Couldn't load the packs list: {0}",
+                "Unavailable": "The packs list couldn't be read. Open the sheet in your browser to browse it there.",
+                "Count": "{0} packs in {1} sections",
+                "CountFiltered": "{0} of {1} packs match",
+                "UpdatedAt": "list from {0}",
+                "StaleCopy": "offline copy from {0}",
+                "SelectPrompt": "Select a pack to see its link.",
+                "General": "General",
+                "Section": "Section: {0}",
+                "SheetTab": "Sheet tab: {0}",
+                "Link": "Link: {0}",
+                "DriveFolder": "Google Drive folder",
+                "DriveFile": "Google Drive file",
+                "OpenSheet": "Open Sheet in Browser",
+                "NextSection": "Next Section",
+                "Reload": "Reload List",
+                "BrowseOnly": "Packs open in your browser (mostly Google Drive folders, which can't be downloaded in game). Extract them into one of your song folders, then rescan."
+            },
+            "Difficulty": "Difficulty",
+            "NoParts": "No difficulty information.",
+            "NoAlbumArt": "No album art",
+            "InLibrary": "IN LIBRARY",
+            "OtherChartInLibrary": "OTHER CHART IN LIBRARY",
+            "NotInLibrary": "Not in your library",
+            "SaveTo": "Save to: {0}",
+            "NoFolder": "no folder chosen yet",
+            "NotScanned": "Not one of your song folders: YARG won't scan it.",
+            "ChangeFolder": "Change Folder",
+            "ChooseFolderTitle": "Save downloads to:",
+            "Current": "(current)",
+            "Browse": "Browse...",
+            "FolderMissing": "That folder no longer exists: {0}",
+            "Download": "Download",
+            "DownloadAgain": "Download Again",
+            "Retry": "Retry",
+            "Cancel": "Cancel",
+            "CancelDownload": "Cancel Download",
+            "Queued": "Queued",
+            "DownloadingPercent": "Downloading {0}",
+            "Downloaded": "Downloaded",
+            "Failed": "Failed",
+            "Cancelled": "Cancelled",
+            "QueueTitle": "Download Queue",
+            "QueueTitleCount": "Download Queue ({0} left)",
+            "QueueEmpty": "Nothing queued. Downloads run one at a time, in order.",
+            "DownloadedToast": "Downloaded {0}",
+            "FailedToast": "Couldn't download {0}: {1}",
+            "NotInSongFolders": "{0} is not one of your song folders, so YARG won't scan it. Add it in Settings.",
+            "ExistsTitle": "File Already Exists",
+            "ExistsMessage": "{0} is already in that folder. Replace it?",
+            "Replace": "Replace",
+            "LeaveTitle": "Downloads In Progress",
+            "LeaveMessage": "{0} download(s) haven't finished. Leaving cancels them.",
+            "Stay": "Stay",
+            "CancelAndLeave": "Cancel and Leave",
+            "RescanFailed": "Couldn't rescan songs: {0}"
+        },
+        "PitchPractice": {
+            "Title": "Pitch Practice",
+            "Rows": {
+                "Singer": "Singer",
+                "Difficulty": "Difficulty",
+                "Exercise": "Exercise",
+                "Range": "Range",
+                "Root": "Root Note",
+                "Interval": "Interval",
+                "Notes": "Notes",
+                "HoldTime": "Hold To Clear",
+                "ReferenceTone": "Reference Tone"
+            },
+            "NoSinger": "None",
+            "NoMicrophone": "No active control has a microphone. Add a control and bind a microphone in Players → Controls, then come back.",
+            "DifficultyWindow": "{0}  <size=70%><alpha=#99>(band ±{1:0.00}, full ±{2:0.00} st)",
+            "Seconds": "{0:0.0} s",
+            "Exercises": {
+                "RandomNotes": "Random Notes",
+                "ScaleWalk": "Scale Walk",
+                "Intervals": "Intervals"
+            },
+            "Descriptions": {
+                "RandomNotes": "Random notes from the chosen range. Hold each one inside the band to clear it.",
+                "ScaleWalk": "A major scale up and back down from the root note.",
+                "Intervals": "Alternate between the root note and the chosen interval above it."
+            },
+            "OctaveNote": "Any octave counts, just like in songs: your pitch is folded into the target's octave.",
+            "Ranges": {
+                "Low": "Low (G2–G3)",
+                "Mid": "Mid (C3–E4)",
+                "High": "High (A3–C5)",
+                "Wide": "Wide (G2–C5)"
+            },
+            "IntervalNames": {
+                "MinorSecond": "Minor 2nd",
+                "MajorSecond": "Major 2nd",
+                "MinorThird": "Minor 3rd",
+                "MajorThird": "Major 3rd",
+                "PerfectFourth": "Perfect 4th",
+                "Tritone": "Tritone",
+                "PerfectFifth": "Perfect 5th",
+                "MinorSixth": "Minor 6th",
+                "MajorSixth": "Major 6th",
+                "MinorSeventh": "Minor 7th",
+                "MajorSeventh": "Major 7th",
+                "Octave": "Octave"
+            },
+            "NoteCounter": "Note {0} / {1}",
+            "Listen": "Listen...",
+            "Sing": "Sing!",
+            "Cleared": "Cleared!",
+            "Zones": {
+                "Full": "Full credit",
+                "Partial": "Partial credit ({0:0}%)",
+                "Out": "Out of band",
+                "Silent": "No voice detected"
+            },
+            "Hold": "Hold {0:0.0} / {1:0.0} s",
+            "WindowInfo": "{0}: band ±{1:0.00} st, full credit ±{2:0.00} st",
+            "MicInfo": "{0}  –  {1}",
+            "Actions": {
+                "ReplayTone": "Replay Tone",
+                "Skip": "Skip Note",
+                "End": "End",
+                "Again": "Practice Again"
+            },
+            "Summary": {
+                "Title": "Session Complete",
+                "Cleared": "Notes cleared: {0} / {1}",
+                "Skipped": "Skipped: {0}",
+                "AverageError": "Average pitch error: {0:0}¢",
+                "NoVoice": "Average pitch error: – (no voice detected)",
+                "FullTime": "Time in full credit: {0:0.0} s",
+                "PartialTime": "Time in partial credit: {0:0.0} s",
+                "OutTime": "Time out of band: {0:0.0} s",
+                "SessionTime": "Session length: {0:0} s"
+            }
         },
         "MusicLibrary": {
             "Name": "Music Library",
@@ -324,6 +597,33 @@
                 "Plural": "RECOMMENDED SONGS"
             },
             "RecommendedSongsHelp": "Refresh List of Recommended Songs",
+            "Recommend": {
+                "SimilarTo": "Similar to {0}",
+                "SimilarShared": "Similar to {0} — shared: {1}",
+                "SimilarArtist": "Similar to {0} — similar artist",
+                "SameArtist": "Same artist as {0}",
+                "SameGenre": "Same genre as {0} ({1})",
+                "YouChose": "You chose {0}",
+                "YouLikeArtist": "You like {0}",
+                "YouLikeGenre": "You like {0}"
+            },
+            "ProfileControl": {
+                "Open": "Profile",
+                "None": "None",
+                "Current": "» {0}",
+                "Summary": "{0} · {1}",
+                "Header": "{0}  ·  {1}  ·  {2}",
+                "HeaderNoView": "{0}  ·  {1}",
+                "Showing": "SHOWING ",
+                "RecommendedFor": "RECOMMENDED FOR {0}",
+                "PlayedBy": "PLAYED BY {0} (NEWEST FIRST)",
+                "View": {
+                    "AllSongs": "All Songs",
+                    "Recommended": "Recommended",
+                    "Played": "Played",
+                    "NotPlayed": "Not Played"
+                }
+            },
             "PlayableSongs": "PLAYABLE SONGS",
             "RandomSong": "RANDOM SONG",
             "Playlists": "PLAYLIST MANAGER",
@@ -334,12 +634,15 @@
                 "Header": {
                     "SortBy": "Sort By...",
                     "GoTo": "Go To...",
-                    "SelectPlaylists": "Select Playlists"
+                    "SelectPlaylists": "Select Playlists",
+                    "Profile": "Profile",
+                    "ChangeCurrentProfile": "Change Current Profile"
                 },
                 "Item": {
                     "RandomSong": "Random Song",
                     "BackToTop": "Back to Top",
                     "ScanSongs": "Scan Songs",
+                    "DownloadSongs": "Download Songs...",
                     "SortBy": "Sort By: {0}",
                     "GoToSection": "Go To Section...",
                     "AddToFavorites": "Add To Favorites",
@@ -354,11 +657,14 @@
                     "ViewSongFolder": "View Song Folder",
                     "CopySongChecksum": "Copy Song Checksum",
                     "CollapseAll": "Collapse All",
-                    "ExpandAll": "Expand All"
+                    "ExpandAll": "Expand All",
+                    "ChangeCurrentProfile": "Change Current: {0}",
+                    "CreateProfile": "Create Profile...",
+                    "PracticeImprovement": "Practice Improvement..."
                 }
             },
             "Back": "BACK",
-            "NoPlayersConnected": "No players connected! Go to the profiles menu to connect a player.",
+            "NoPlayersConnected": "No players connected! Go to Players → Controls to connect a player.",
             "Play": "Play Song",
             "PlayHoldAddToSet": "<align=left>Play Song<br><size=67%>(Hold) Add To Setlist</size></align>",
             "AddHoldStartSet": "<align=left>Add to Setlist<br><size=67%>(Hold) Start The Set</size></align>",
@@ -490,7 +796,7 @@
             }
         },
         "ProfileInfo": {
-            "Name": "Edit Profile",
+            "Name": "Edit Control",
             "Stats": {
                 "SongPlays": "{0:N0} Song Plays",
                 "TotalScore": "Total Score",
@@ -499,12 +805,123 @@
             }
         },
         "ProfileList": {
-            "Name": "Profiles",
-            "ActiveProfiles" : "Active Profiles",
+            "Name": "Controls",
+            "ActiveProfiles" : "Active Controls",
             "AddBot": "Add Bot",
-            "AddProfile": "Add Profile",
+            "AddProfile": "Add Control",
             "Bots" : "Bots",
-            "Players" : "Players"
+            "Players" : "Players",
+            "NoteSkin": "Note Skin",
+            "NoteSkinTheme": "Default (theme)",
+            "NoteSkinExample": "(example)",
+            "NoteSkinMissing": "(missing)"
+        },
+        "Profiles": {
+            "Title": "Profiles",
+            "NotReady": "Profiles are not available (profiles.db could not be opened).",
+            "Change": "Change",
+            "Rename": "Rename",
+            "Delete": "Delete",
+            "Search": "Search",
+            "All": "All",
+            "Cycler": "{0}:  < {1} >",
+            "SongDisplay": "{0} — {1}",
+            "ListSubtitle": "The people who play: picks, plays and progress",
+            "ListHint": "Choose a profile to see its page. Yellow renames, Blue deletes.",
+            "ListDetail": "{0} picks · {1} plays",
+            "CreateProfile": "+ Create Profile",
+            "AboutTitle": "Profiles and Controls",
+            "About": "Players has two tabs (Left/Right). Controls are the controllers and settings players connect with. Profiles are the people.\n\nIn Quickplay, open Profile (Select) to choose the current profile: songs you start there are its picks, and its Recommended / Played / Not Played views use only those picks, never another player's.\n\nIn Difficulty Select, set \"Who's Playing\" for each player: everyone with a profile gets their accuracy recorded.",
+            "RenameTitle": "Rename {0}",
+            "DeleteTitle": "Delete {0}?",
+            "DeleteMessage": "{0}'s picks, plays and practice history are deleted. Scores and controls are kept.",
+            "Deleted": "Deleted {0}",
+            "CreateTitle": "Create Profile",
+            "CreateSubtitle": "Answer just ONE of the three — one is all it needs.",
+            "CreateHint": "Choose a tab, then add 1 to 10 answers. No repeats.",
+            "NameRow": "Name: {0}",
+            "NameEmpty": "(choose a name)",
+            "NameTitle": "Profile Name",
+            "OneIsEnough": "PICK ONE TAB — ONLY ONE IS NEEDED",
+            "OneIsEnoughLong": "Only one tab is needed: pick genres, artists OR songs you like (1 to 10). You can fill more, but one is enough to start your recommendations. They fade out as you pick real songs.",
+            "TabActive": "» ",
+            "TabCount": "{0} / {1}",
+            "Tab": {
+                "Genre": "Genres",
+                "Artist": "Artists",
+                "Song": "Songs"
+            },
+            "Add": {
+                "Genre": "+ Add a Genre",
+                "Artist": "+ Add an Artist",
+                "Song": "+ Add a Song"
+            },
+            "Remove": "Remove",
+            "TabFull": "Full ({0} of {0})",
+            "FinishCreate": "Create Profile",
+            "YourAnswers": "Your Answers",
+            "AnswersLine": "{0}: {1}",
+            "NoAnswersYet": "—",
+            "Created": "Created {0}",
+            "PickTitle": {
+                "Genre": "Add a Genre",
+                "Artist": "Add an Artist",
+                "Song": "Add a Song"
+            },
+            "PickSubtitle": "From your library. Yellow to search.",
+            "PickSearching": "Searching \"{0}\" — Yellow to search again",
+            "PickHint": "Choose one to add it. Answers already added are not listed.",
+            "PickNothing": "Nothing matches.",
+            "PickMore": "{0} more — search to narrow the list",
+            "PickSide": "{0} of 10 answers in this tab.",
+            "SearchTitle": "Search",
+            "Error": {
+                "None": "",
+                "NameMissing": "Choose a name first.",
+                "NameTooLong": "That name is too long (32 characters at most).",
+                "NameTaken": "There is already a profile with that name.",
+                "NoAnswers": "Add at least one answer in any tab.",
+                "TooManyAnswers": "That tab is full (10 answers at most).",
+                "DuplicateAnswer": "That answer is already added."
+            },
+            "ProfileSubtitle": "{0} picks · {1} plays · since {2}",
+            "ProfileHint": "Left/Right change the graph filters. Filters combine.",
+            "FilterInstrument": "Instrument",
+            "FilterGenre": "Genre",
+            "OpenImprovement": "Practice Improvement →",
+            "RecentPicks": "RECENT PICKS",
+            "RecentPlays": "RECENT PLAYS",
+            "NoPicks": "No picks yet. Start songs from Quickplay with this profile current.",
+            "NoPlays": "No plays yet. Choose this profile in Who's Playing.",
+            "PlayDetail": "{0} · {1}",
+            "GraphTitle": "Accuracy Over Time",
+            "GraphEmpty": "No plays match these filters.",
+            "GraphStats": "{0} plays · average {1} · last 5: {2} · {3} FCs",
+            "GraphLegend": "<color={0}>■</color> each play   <color={1}>■</color> rolling average (last 5)",
+            "Improvement": {
+                "Title": "Practice Improvement",
+                "ChooseProfile": "Choose a profile.",
+                "ChooseSong": "{0}'s practiced songs, most recent first.",
+                "Hint": "Practice attempts are logged for players with a profile in Who's Playing.",
+                "AboutTitle": "How It Works",
+                "About": "Each time a practice loop finishes or restarts, the section changes, or you leave practice, every player with a profile gets an attempt with their hit %.\n\nPick a song to see each section's progress, its weakest sections, and filter by speed.",
+                "NoProfiles": "No profiles yet. Create one from Profiles.",
+                "NoAttempts": "No practice attempts yet.",
+                "NoAttemptsAtSpeed": "No attempts at this speed.",
+                "TriesDetail": "{0} tries",
+                "SongDetail": "{0} tries · {1}",
+                "SectionsSubtitle": "{0} · {1} tries",
+                "SectionsHint": "Select a section to graph it. Left/Right on Speed filters by speed.",
+                "Speed": "Speed",
+                "Sections": "SECTIONS (FIRST 3 → LAST 3 TRIES)",
+                "WholeRange": "Custom range",
+                "SectionLine": "{0}: {1} → {2} over {3} tries",
+                "Weakest": "WEAKEST SECTIONS (LAST 3 TRIES)",
+                "WeakLine": "{0}. {1} — {2}",
+                "Legend": "<color={0}>■</color> each try   <color={1}>■</color> rolling average (last 5)",
+                "FirstTry": "First try",
+                "TryN": "Try {0}"
+            }
         },
         "ScoreScreen" : {
             "BandScoreNotSaved" : "Score not saved",
@@ -952,6 +1369,7 @@
             "SongUpgrades": "Song Upgrades",
             "Cache": "Cache",
             "Venues": "Venues/Backgrounds",
+            "Skins": "Skins",
             "Calibration": "Calibration",
             "Input": "Input",
             "PresetSettings": "Preset Settings",
@@ -984,6 +1402,7 @@
             "ExportSongsCsv": "CSV",
             "OpenCalibrator": "Open Calibrator",
             "OpenVenueFolder": "Open Backgrounds/Venue Folder",
+            "OpenMenuSkinsFolder": "Open Menu Skins Folder",
             "AddFolder": "Add Folder",
             "RefreshCache": "Scan Songs",
             "OpenExecutablePath": "Open Executable Path",
@@ -1693,6 +2112,26 @@
                 "Name": "Use Three Lyric Lanes In Harmony",
                 "Description": "If enabled, the game will display three lyric lanes in harmony mode (one for each harmony). When disabled, the game will combine the lyrics of harmonies 2 and 3 into one lane at the top."
             },
+            "ShowVocalPitchWindow": {
+                "Name": "Show Pitch Window on Vocal Notes",
+                "Description": "If enabled, vocal notes are drawn as the pitch window for your difficulty: the faint outer band is the range that still scores, and the solid stripe is the range that scores full credit."
+            },
+            "VocalLaneHeight": {
+                "Name": "Vocal Lane Height",
+                "Description": "Makes the vocal lane taller so notes are bigger. 1 is the normal height. Lyrics keep their size and the scroll speed does not change. When other instruments' highways are on screen, the lane is capped so it stays above them (about 1.5 on a 16:9 screen)."
+            },
+            "VocalPitchZoom": {
+                "Name": "Vocal Pitch Zoom",
+                "Description": "Shows fewer semitones on the vocal lane so notes are thicker and pitch differences are easier to see. 1 is the normal view. The view never shrinks past the notes of the current section, so notes always stay on the lane."
+            },
+            "VocalZoomFollowsPhrases": {
+                "Name": "Vocal Zoom Follows Phrases",
+                "Description": "If enabled, the vocal lane re-fits its pitch range in the gap before each phrase to the notes that will be on screen, instead of keeping one range for a whole range-shift section (often the whole song). Combine with Vocal Pitch Zoom for the tightest view."
+            },
+            "ShowVocalPitchLabels": {
+                "Name": "Show Pitch Labels on Vocal Lane",
+                "Description": "If enabled, note names are shown along the left edge of the vocal lane. C notes also show their octave (C4 is middle C). More names appear as the lane gets taller or more zoomed in."
+            },
             "EnableTrackEffects": {
                 "Name": "Enable Track Effects",
                 "Description": "If enabled, the game will display track effects for unison, solo, and drum SP activation phrases."
@@ -1708,6 +2147,29 @@
             "EnableNormalization": {
                 "Name": "Normalize Audio",
                 "Description": "If enabled, normalizes audio so that all songs are approximately the same volume.  Increases memory and performance requirements."
+            },
+            "GlobalBackgroundMode": {
+                "Name": "Global Background Mode",
+                "Description": "How a background is picked from your venue folder for songs without their own. Shuffle: a random one each song, never one of the last few. Fixed: always the file chosen below. Sequential: the next file by name each song.",
+                "Dropdown": {
+                    "Shuffle": "Shuffle Each Song",
+                    "Fixed": "Fixed",
+                    "Sequential": "Sequential"
+                }
+            },
+            "GlobalBackgroundFixedFile": {
+                "Name": "Fixed Global Background",
+                "Description": "The venue-folder file used when Global Background Mode is Fixed. If it is missing, backgrounds are shuffled instead.",
+                "None": "(none)"
+            },
+            "UseChartSkins": {
+                "Name": "Use Chart Skins",
+                "Description": "Lets a song carry its own look while it plays: a highway.png/.jpg in the song folder (as in Clone Hero) replaces the highway image, and a yarg_skin.json can set highway colours, a colour profile and a camera preset. Every player on that song gets it; your presets come back after the song."
+            },
+            "MenuSkin": {
+                "Name": "Menu Skin",
+                "Description": "A background (background.png/.jpg or background.mp4/.webm) and optional colours (skin.json) for the menus, from a folder in custom/menuSkins. Use the button below to open that folder.",
+                "Default": "Default"
             },
             "CustomVocalsCharacter": {
                 "Name": "Custom Vocals Character",

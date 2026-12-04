@@ -33,17 +33,13 @@ namespace YARG.Menu.Navigation
         }
 
         /// <summary>
-        /// Like <see cref="SetOnClickEvent"/>, but also switches off the handlers saved in the
-        /// prefab/scene, which RemoveAllListeners leaves in place.
+        /// Like <see cref="SetOnClickEvent"/>, but also drops the click handlers serialized in the prefab.
+        /// Used when a menu button is cloned at runtime to make a new entry.
         /// </summary>
         public void ReplaceOnClickEvent(UnityAction a)
         {
-            for (int i = 0; i < _onClick.GetPersistentEventCount(); i++)
-            {
-                _onClick.SetPersistentListenerState(i, UnityEventCallState.Off);
-            }
-
-            SetOnClickEvent(a);
+            _onClick = new Button.ButtonClickedEvent();
+            _onClick.AddListener(a);
         }
     }
 }

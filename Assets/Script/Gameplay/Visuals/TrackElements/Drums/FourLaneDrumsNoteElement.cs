@@ -115,6 +115,7 @@ namespace YARG.Gameplay.Visuals
             // Set the note color if not hidden
             if (!NoteRef.WasHit)
             {
+                NoteGroup.SetSkinState(colorIndex, IsStarPowerVisible, NoteRef.WasMissed);
                 NoteGroup.SetColorWithEmission(color.ToUnityColor(), colorNoStarPower.ToUnityColor());
 
                 // Set the metal color

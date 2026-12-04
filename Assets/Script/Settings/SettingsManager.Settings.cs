@@ -23,6 +23,7 @@ using YARG.Player;
 using YARG.Scores;
 using YARG.Settings.Metadata;
 using YARG.Settings.Types;
+using YARG.Skins;
 using YARG.Song;
 using YARG.Venue;
 using YARG.Venue.Characters;
@@ -66,6 +67,27 @@ namespace YARG.Settings
             public bool ShowAntiPiracyDialog = true;
             public bool ShowEngineInconsistencyDialog = true;
             public bool ShowExperimentalWarningDialog = true;
+
+            /// <summary>Folder the last chart download went to (offered first next time).</summary>
+            public string LastChartDownloadFolder = null;
+
+            /// <summary>The player's onyx.exe for converting Rock Band downloads with encrypted audio (null: look in the usual places).</summary>
+            public string OnyxPath = null;
+
+            /// <summary>
+            /// Custom location of the recommendations' similarity.json (a file, or a folder holding one).
+            /// Empty: &lt;persistent data&gt;/recommendations/similarity.json. Edit settings.json to set it.
+            /// </summary>
+            public string RecommendationsDataPath = null;
+
+            /// <summary>Last global background shown (Global Background Mode: Sequential continues after it).</summary>
+            public string LastGlobalBackground = null;
+
+            /// <summary>Quickplay's Profile control (QoL): who the library is shown for (a profile id; null = None).</summary>
+            public string LibraryProfileId = null;
+
+            /// <summary>Quickplay's Profile overlay view (QoL): AllSongs / Recommended / Played / NotPlayed.</summary>
+            public string LibraryProfileView = null;
 
             public SortAttribute LibrarySort = SortAttribute.Name;
             public SortAttribute PreviousLibrarySort = SortAttribute.Name;
@@ -122,6 +144,16 @@ namespace YARG.Settings
             public ToggleSetting DisableGlobalBackgrounds  { get; } = new(false);
             public ToggleSetting DisablePerSongBackgrounds { get; } = new(false);
             public ToggleSetting WaitForSongVideo          { get; } = new(true);
+
+            public DropdownSetting<YARG.Venue.GlobalBackgroundMode> GlobalBackgroundMode { get; }
+                = new(YARG.Venue.GlobalBackgroundMode.Shuffle)
+                {
+                    YARG.Venue.GlobalBackgroundMode.Shuffle,
+                    YARG.Venue.GlobalBackgroundMode.Fixed,
+                    YARG.Venue.GlobalBackgroundMode.Sequential,
+                };
+
+            public GlobalBackgroundFileSetting GlobalBackgroundFixedFile { get; } = new(string.Empty);
 
 
             public SliderSetting InputPollingFrequency { get; } = new(250f, 60f, 1000f,
@@ -380,8 +412,20 @@ namespace YARG.Settings
                 };
 
             public SliderSetting SongBackgroundOpacity { get; } = new(1f, 0f, 1f);
+            public ToggleSetting UseChartSkins { get; } = new(true);
+            public MenuSkinSetting MenuSkin { get; } = new(string.Empty, MenuSkinManager.Select);
+
+            public void OpenMenuSkinsFolder()
+            {
+                FileExplorerHelper.OpenFolder(MenuSkinManager.EnsureFolder());
+            }
             public ToggleSetting StaticVocalsMode { get; } = new(false);
             public ToggleSetting UseThreeLaneLyricsInHarmony { get; } = new(true);
+            public ToggleSetting ShowVocalPitchWindow { get; } = new(true);
+            public SliderSetting VocalLaneHeight { get; } = new(1f, 1f, 2f);
+            public SliderSetting VocalPitchZoom { get; } = new(1f, 1f, 3f);
+            public ToggleSetting VocalZoomFollowsPhrases { get; } = new(false);
+            public ToggleSetting ShowVocalPitchLabels { get; } = new(false);
             public ToggleSetting EnableTrackEffects { get; } = new(true);
             public ToggleSetting EnableHighwayAnimation { get; } = new(true);
             public SliderSetting KickBounceMultiplier { get; } = new(1f, 0f, 2f);
