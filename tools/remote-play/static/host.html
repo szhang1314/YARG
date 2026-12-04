@@ -51,6 +51,10 @@
         to each phone between songs; it delays only that player's hit effects on screen.</p>
     </div>
 
+    <h2>Events</h2>
+    <div class="card small" id="events">Nothing yet.</div>
+    <p class="small">Newest first. Also written to <code>tools/remote-play/logs/host.log</code>.</p>
+
     <h2>If phones can't connect</h2>
     <div class="card small">
       <ul>
@@ -97,6 +101,10 @@ async function tick() {
       <td>${p.margin_ms} ms</td><td>${p.inputs}</td><td class="${lc}">${p.late} (${late.toFixed(1)}%)</td>
       <td><button onclick="kick(${p.slot})">Remove</button></td></tr>`;
   }).join("") : '<tr><td colspan="9" class="small">Nobody yet.</td></tr>';
+  const esc = (t) => t.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+  $("events").innerHTML = (s.events || []).length
+    ? s.events.slice().reverse().map((e) => `<div>${e.t} &nbsp; ${esc(e.msg)}</div>`).join("")
+    : "Nothing yet.";
 }
 tick();
 setInterval(tick, 1000);

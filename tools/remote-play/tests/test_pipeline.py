@@ -146,6 +146,34 @@ def test_status_and_pages_served():
     assert svg.lstrip().startswith("<svg")
 
 
+def test_events_record_refusals_and_phone_reports():
+    async def go():
+        host = Host(Session(token="GOOD22"), port=0)
+        server = TestServer(host.app(), host="127.0.0.1")
+        await server.start_server()
+        try:
+            async with aiohttp.ClientSession() as http:
+                await http.get(server.make_url("/?s=GOOD22"))
+                ws = await http.ws_connect(server.make_url("/ws"))
+                await ws.send_str(json.dumps({"t": "hello", "token": "BAD", "name": "x",
+                                              "inst": "keys", "rid": "rid-12345678"}))
+                await ws.receive()
+                await ws.receive()
+                await http.post(server.make_url("/api/clientlog"),
+                                data=json.dumps({"msg": "join failed: code 1006"}))
+                await asyncio.sleep(0.05)
+                return (await (await http.get(server.make_url("/api/status"))).json())["events"]
+        finally:
+            await server.close()
+
+    msgs = [e["msg"] for e in asyncio.run(go())]
+    assert any(m.endswith("page opened") for m in msgs), msgs
+    assert any("connection opened" in m for m in msgs), msgs
+    assert any("refused - wrong or expired" in m for m in msgs), msgs
+    assert any("phone (not joined) disconnected" in m for m in msgs), msgs
+    assert any("(phone): join failed: code 1006" in m for m in msgs), msgs
+
+
 def test_qr_png_and_shutdown_for_the_in_game_dialog():
     async def go():
         host = Host(Session(token="ABC234"), port=0)

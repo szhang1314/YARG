@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
+import logging.handlers
 import sys
 import webbrowser
 from pathlib import Path
@@ -61,8 +62,16 @@ if __name__ == "__main__":
     ap.add_argument("--no-browser", action="store_true")
     ap.add_argument("-v", "--verbose", action="store_true")
     a = ap.parse_args()
+    # Also to a file: when YARG starts the host there is no terminal to read.
+    log_dir = Path(__file__).resolve().parent / "logs"
+    log_dir.mkdir(exist_ok=True)
+    file_log = logging.handlers.RotatingFileHandler(log_dir / "host.log", maxBytes=1_000_000,
+                                                    backupCount=2, encoding="utf-8")
     logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO,
-                        format="%(asctime)s %(name)s %(message)s")
+                        format="%(asctime)s %(name)s %(message)s",
+                        handlers=[logging.StreamHandler(), file_log])
+    logging.getLogger("remote_play").info("host starting on port %d (log: %s)", a.port,
+                                          log_dir / "host.log")
     if not a.verbose:
         # one line per HTTP request; YARG's dialog polls /api/status every second
         logging.getLogger("aiohttp.access").setLevel(logging.WARNING)

@@ -138,7 +138,20 @@ namespace YARG.Integration.RemotePlay
 
             if (!status.GameConnected)
             {
-                sb.AppendLine().Append(Localize.Key("Menu.Dialog.RemotePlay.Linking"));
+                sb.AppendLine().AppendLine(Localize.Key("Menu.Dialog.RemotePlay.Linking"));
+            }
+
+            // What phones last did (page opened, refused, disconnected...): the first place to
+            // look when someone can't join. Full history: dashboard / logs/host.log.
+            if (status.Events.Count > 0)
+            {
+                sb.AppendLine().Append("<size=75%><alpha=#99>");
+                for (int i = Math.Max(0, status.Events.Count - 3); i < status.Events.Count; i++)
+                {
+                    sb.Append("<noparse>").Append(status.Events[i]).AppendLine("</noparse>");
+                }
+
+                sb.Append("<alpha=#FF></size>");
             }
 
             return sb.ToString().TrimEnd();

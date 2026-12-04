@@ -53,6 +53,8 @@ namespace YARG.Integration.RemotePlay
             public IReadOnlyList<string> JoinUrls = Array.Empty<string>();
             public bool GameConnected;
             public IReadOnlyList<PlayerInfo> Players = Array.Empty<PlayerInfo>();
+            /// <summary>Host events, oldest first, as "HH:MM:SS message".</summary>
+            public IReadOnlyList<string> Events = Array.Empty<string>();
         }
 
         /// <summary>
@@ -172,6 +174,9 @@ namespace YARG.Integration.RemotePlay
                             p["name"]?.Value<string>() ?? "?",
                             p["inst"]?.Value<string>() ?? "",
                             p["connected"]?.Value<bool>() ?? false))
+                        .ToList(),
+                    Events = (json["events"] as JArray ?? new JArray())
+                        .Select(e => $"{e["t"]?.Value<string>()} {e["msg"]?.Value<string>()}")
                         .ToList(),
                 };
             }

@@ -12,6 +12,8 @@ Timing path of one press:
 from __future__ import annotations
 
 import asyncio
+import collections
+import json
 import logging
 import socket
 import time
@@ -62,12 +64,21 @@ class Host:
         self.sockets: dict[int, web.WebSocketResponse] = {}
         self.yarg_state: dict = {"t": "state", "mode": "menu", "song": None, "paused": False}
         self.stopped = asyncio.Event()   # set by /api/shutdown (YARG's "Stop Session")
+        # what happened, newest last: phones loading the page, connecting, joining, being
+        # refused or dropping, and the YARG link. Logged too (host.log); shown on the
+        # dashboard and in YARG's Remote Play dialog.
+        self.events: collections.deque = collections.deque(maxlen=50)
+
+    def event(self, msg: str) -> None:
+        log.info("%s", msg)
+        self.events.append({"t": time.strftime("%H:%M:%S"), "msg": msg})
 
     # ---------------------------------------------------------------- links
     def join_url(self, ip: str) -> str:
         return f"http://{ip}:{self.port}/?s={self.session.token}"
 
     def on_yarg_connect(self) -> None:
+        self.event("game linked")
         for p in self.session.players.values():
             if p.connected:
                 self._to_yarg({"t": "join", "s": p.slot, "name": p.name, "inst": p.inst,
@@ -131,6 +142,8 @@ class Host:
         ws = web.WebSocketResponse(heartbeat=10.0, max_msg_size=4096)
         await ws.prepare(request)
         _set_nodelay(request)
+        ip = request.remote or "?"
+        self.event(f"{ip}: connection opened")
         player: Player | None = None
         pinger: asyncio.Task | None = None
         try:
@@ -149,6 +162,7 @@ class Host:
                         if old is not None and old is not ws:
                             await old.close()
                         self.sockets[player.slot] = ws
+                        self.event(f"{ip}: {player.name} joined on {player.inst} (P{player.slot})")
                         await self._send(ws, {"t": "welcome", "slot": player.slot,
                                               "inst": player.inst, "margin_ms": player.margin_ms})
                         await self._send(ws, self.yarg_state)
@@ -170,11 +184,18 @@ class Host:
                 except BadMessage as exc:
                     await self._send(ws, {"t": "error", "msg": str(exc)})
                     if player is None:
+                        self.event(f"{ip}: refused - {exc}")
                         break
                 except SessionFull as exc:
+                    self.event(f"{ip}: refused - {exc}")
                     await self._send(ws, {"t": "error", "msg": str(exc)})
                     break
+        except Exception as exc:
+            self.event(f"{ip}: connection error - {type(exc).__name__}: {exc}")
+            raise
         finally:
+            who = player.name if player is not None else "phone (not joined)"
+            self.event(f"{ip}: {who} disconnected (code {ws.close_code})")
             if pinger:
                 pinger.cancel()
             if player is not None and self.sockets.get(player.slot) is ws:
@@ -194,7 +215,19 @@ class Host:
         return player
 
     async def index(self, request: web.Request) -> web.FileResponse:
+        self.event(f"{request.remote}: page opened")
         return web.FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-store"})
+
+    async def client_log(self, request: web.Request) -> web.Response:
+        """A phone reporting a problem it hit (e.g. its WebSocket closing before it joined).
+        Plain HTTP, so it gets through even when the WebSocket doesn't."""
+        raw = (await request.content.read(2048)).decode("utf-8", "replace")
+        try:
+            msg = str(json.loads(raw).get("msg", ""))
+        except (ValueError, AttributeError):
+            msg = raw
+        self.event(f"{request.remote} (phone): {msg[:300]}")
+        return web.json_response({"ok": True})
 
     async def status(self, request: web.Request) -> web.Response:
         if not _is_local(request):
@@ -208,6 +241,7 @@ class Host:
                      "state": self.yarg_state},
             "players": [p.summary() for p in sorted(self.session.players.values(),
                                                     key=lambda p: p.slot)],
+            "events": list(self.events)[-20:],
         })
 
     async def kick(self, request: web.Request) -> web.Response:
@@ -264,6 +298,7 @@ class Host:
         app.router.add_get("/qr.svg", self.qr)
         app.router.add_get("/qr.png", self.qr_png)
         app.router.add_post("/api/shutdown", self.shutdown)
+        app.router.add_post("/api/clientlog", self.client_log)
         app.router.add_static("/static", STATIC)
         return app
 

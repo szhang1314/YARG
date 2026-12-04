@@ -34,14 +34,24 @@ const S = {
   down: new Map(),          // button -> number of fingers/keys holding it
   pointers: new Map(),      // pointerId -> button
   lastTs: 0, retry: null, joined: false,
+  joining: false, tries: 0, helloTimer: null, reported: new Set(),
 };
 
 // ------------------------------------------------------------------ connection
 function connect() {
   clearTimeout(S.retry);
-  const ws = new WebSocket(`ws://${location.host}/ws`);
+  clearTimeout(S.helloTimer);
+  let ws;
+  try { ws = new WebSocket(`ws://${location.host}/ws`); } catch (e) {
+    joinFailed(`this browser can't open the live connection (${e.message || e})`);
+    return;
+  }
   S.ws = ws;
-  ws.onopen = () => send({ t: "hello", token: TOKEN, name: S.name, inst: S.inst, rid: RID });
+  let opened = false;
+  ws.onopen = () => {
+    opened = true;
+    send({ t: "hello", token: TOKEN, name: S.name, inst: S.inst, rid: RID });
+  };
   ws.onmessage = (ev) => {
     const now = performance.now();
     let m;
@@ -49,11 +59,43 @@ function connect() {
     if (m.t === "ping") { send({ t: "pong", h: m.h, c: now }); return; }
     onMessage(m);
   };
-  ws.onclose = () => {
+  ws.onclose = (ev) => {
+    clearTimeout(S.helloTimer);
     setConn(false);
     releaseAll(performance.now(), false);
-    if (S.joined) S.retry = setTimeout(connect, 1000);
+    if (S.joined) { S.retry = setTimeout(connect, 1000); return; }
+    if (S.joining) {
+      joinFailed(opened
+        ? `the host closed the connection before letting you in (code ${ev.code})`
+        : `couldn't open the live connection to the host (code ${ev.code})`);
+    }
   };
+  if (S.joining) {
+    S.helloTimer = setTimeout(() => {
+      if (S.joined || !S.joining) return;
+      $("join-msg").textContent = "The host isn't answering yet...";
+      report(`no welcome after 6 s (socket state ${ws.readyState})`);
+    }, 6000);
+  }
+}
+
+// Before joining, a failed connection used to leave the page on "Connecting..." forever.
+// Now it says why, retries, and tells the host (plain HTTP gets through when the WebSocket
+// doesn't), so the failure shows up in host.log, the dashboard and YARG's dialog.
+function joinFailed(why) {
+  S.tries += 1;
+  $("join-msg").textContent = `Not connected: ${why}. Retrying (${S.tries})...`;
+  report(`join failed: ${why}`);
+  S.retry = setTimeout(connect, 2000);
+}
+
+function report(msg) {
+  if (S.reported.has(msg)) return;   // once per distinct problem, not once per retry
+  S.reported.add(msg);
+  try {
+    fetch("/api/clientlog", { method: "POST", keepalive: true,
+      body: JSON.stringify({ msg: `${msg} | ${navigator.userAgent}` }) }).catch(() => {});
+  } catch { /* nothing more we can do */ }
 }
 
 function send(m) {
@@ -63,7 +105,9 @@ function send(m) {
 function onMessage(m) {
   switch (m.t) {
     case "welcome":
-      S.joined = true; S.slot = m.slot; S.inst = m.inst; S.margin = m.margin_ms;
+      clearTimeout(S.helloTimer);
+      S.joined = true; S.joining = false; S.tries = 0;
+      S.slot = m.slot; S.inst = m.inst; S.margin = m.margin_ms;
       store.setItem("rp_inst", S.inst);
       $("join").classList.add("hidden"); $("play").classList.remove("hidden");
       $("who").textContent = `${S.name || "Player"} · ${S.inst === "keys" ? "Keys" : "Drums"} · P${S.slot}`;
@@ -72,7 +116,11 @@ function onMessage(m) {
     case "margin": S.margin = m.ms; stats(); break;
     case "state": S.yarg = m; S.manual = null; render(); break;
     case "error":
-      if (!S.joined) { $("join-msg").textContent = m.msg; }
+      if (!S.joined) {
+        // the host refused (wrong link, full...): retrying won't help
+        S.joining = false; clearTimeout(S.helloTimer); clearTimeout(S.retry);
+        $("join-msg").textContent = m.msg;
+      }
       else { $("stats").textContent = m.msg; }
       if (/removed|wrong|full/.test(m.msg)) { S.joined = false; }
       break;
@@ -210,6 +258,7 @@ function join(inst) {
   store.setItem("rp_name", S.name);
   $("join-msg").textContent = TOKEN ? "Connecting..." : "This link has no session code - ask the host for the link.";
   if (!TOKEN) return;
+  S.joining = true; S.tries = 0;
   goFullscreen();
   connect();
 }
