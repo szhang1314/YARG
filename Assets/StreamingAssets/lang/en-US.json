@@ -227,6 +227,17 @@
         "Dialog": {
             "DontShowAgain": "Don't Show Again",
 
+            "RemotePlay": {
+                "Title": "Remote Play",
+                "Starting": "Starting Remote Play...",
+                "ScanToJoin": "Scan the code with a phone on the same Wi-Fi, or open:",
+                "NoPlayers": "Nobody has joined yet. Players pick Keys or Drums on their phone.",
+                "Players": "Players:",
+                "Linking": "<alpha=#80>Connecting to the game...</alpha>",
+                "HostGone": "The Remote Play host isn't answering. Close this and choose Remote Play again to restart it.",
+                "Stop": "Stop Session"
+            },
+
             "AntiPiracy": {
                 "Title": "YARG Anti-Piracy Statement",
                 "Description": "<b>YARG stands firmly against all forms of piracy.</b> We neither support nor endorse piracy, as it is a violation of copyright law with serious legal consequences. Our platform's importable content—designed for creators to share their work and for educational purposes—does not justify or excuse piracy.\n\nYARG itself <b>does not</b> use any ripped/pirated assets or music and never will. By using YARG, users agree not to promote or endorse piracy in any way through our platform. Upholding these principles ensures a community that respects copyright, creativity, and legal standards.\n\nYARG stands for \"Yet Another Rhythm Game\" and NOT for pirates.",
@@ -298,6 +309,7 @@
                 "History": "History",
                 "Settings": "Settings",
                 "Credits": "Credits",
+                "RemotePlay": "Remote Play",
                 "Exit": "Exit"
             },
             "GoToCurrentlyPlaying": "Go To Currently Playing"

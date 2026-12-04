@@ -3,7 +3,8 @@
     tools/remote-play/.venv/Scripts/python.exe tools/remote-play/host.py [--port 8642]
 
 Prints the join link (and opens the host dashboard with a QR code). Turn on
-Settings > Other > "Enable Remote Play" in YARG. See README.md for firewall/Wi-Fi setup.
+Settings > Other > "Enable Remote Play" in YARG. YARG's main-menu "Remote Play" button runs
+this script itself (with --no-browser). See README.md for firewall/Wi-Fi setup.
 """
 from __future__ import annotations
 
@@ -43,7 +44,8 @@ async def main(args) -> None:
     if not args.no_browser:
         webbrowser.open(dash)
     try:
-        await asyncio.Event().wait()
+        await host.stopped.wait()   # YARG's "Stop Session" (/api/shutdown); Ctrl+C also ends it
+        print("Remote Play stopped.")
     finally:
         host.link.close()
         await runner.cleanup()
@@ -61,6 +63,9 @@ if __name__ == "__main__":
     a = ap.parse_args()
     logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO,
                         format="%(asctime)s %(name)s %(message)s")
+    if not a.verbose:
+        # one line per HTTP request; YARG's dialog polls /api/status every second
+        logging.getLogger("aiohttp.access").setLevel(logging.WARNING)
     try:
         asyncio.run(main(a))
     except KeyboardInterrupt:

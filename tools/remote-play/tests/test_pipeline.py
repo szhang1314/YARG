@@ -144,3 +144,24 @@ def test_status_and_pages_served():
     assert st["token"] == "ABC234" and st["urls"][0].endswith("/?s=ABC234")
     assert st["yarg"]["connected"] is False
     assert svg.lstrip().startswith("<svg")
+
+
+def test_qr_png_and_shutdown_for_the_in_game_dialog():
+    async def go():
+        host = Host(Session(token="ABC234"), port=0)
+        server = TestServer(host.app(), host="127.0.0.1")
+        await server.start_server()
+        try:
+            async with aiohttp.ClientSession() as http:
+                png = await http.get(server.make_url("/qr.png"))
+                body = await png.read()
+                was_stopped = host.stopped.is_set()
+                bye = await http.post(server.make_url("/api/shutdown"))
+                return png.status, png.content_type, body[:8], was_stopped, bye.status, host.stopped.is_set()
+        finally:
+            await server.close()
+
+    status, ctype, magic, before, bye, after = asyncio.run(go())
+    assert (status, ctype) == (200, "image/png")
+    assert magic == b"\x89PNG\r\n\x1a\n"
+    assert (before, bye, after) == (False, 200, True)

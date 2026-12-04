@@ -61,6 +61,7 @@ class Host:
         self.link = link
         self.sockets: dict[int, web.WebSocketResponse] = {}
         self.yarg_state: dict = {"t": "state", "mode": "menu", "song": None, "paused": False}
+        self.stopped = asyncio.Event()   # set by /api/shutdown (YARG's "Stop Session")
 
     # ---------------------------------------------------------------- links
     def join_url(self, ip: str) -> str:
@@ -234,6 +235,25 @@ class Host:
         return web.Response(text=segno.make(url, error="m").svg_inline(scale=8, border=2),
                             content_type="image/svg+xml")
 
+    async def qr_png(self, request: web.Request) -> web.Response:
+        """The join QR as PNG, for YARG's in-game Remote Play dialog (Unity can't load SVG)."""
+        if not _is_local(request):
+            raise web.HTTPForbidden()
+        import io
+        import segno
+        url = request.query.get("u") or self.join_url(lan_addresses()[0])
+        buf = io.BytesIO()
+        segno.make(url, error="m").save(buf, kind="png", scale=8, border=2)
+        return web.Response(body=buf.getvalue(), content_type="image/png",
+                            headers={"Cache-Control": "no-store"})
+
+    async def shutdown(self, request: web.Request) -> web.Response:
+        """Stop the host on YARG's "Stop Session", whoever started it."""
+        if not _is_local(request):
+            raise web.HTTPForbidden()
+        self.stopped.set()
+        return web.json_response({"ok": True})
+
     def app(self) -> web.Application:
         app = web.Application()
         app.router.add_get("/", self.index)
@@ -242,6 +262,8 @@ class Host:
         app.router.add_get("/api/status", self.status)
         app.router.add_post("/api/kick/{slot:\\d+}", self.kick)
         app.router.add_get("/qr.svg", self.qr)
+        app.router.add_get("/qr.png", self.qr_png)
+        app.router.add_post("/api/shutdown", self.shutdown)
         app.router.add_static("/static", STATIC)
         return app
 

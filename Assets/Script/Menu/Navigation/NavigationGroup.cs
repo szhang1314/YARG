@@ -110,6 +110,22 @@ namespace YARG.Menu.Navigation
             AddNavigatable(navigatable);
         }
 
+        /// <summary>
+        /// Adds a navigatable created at runtime directly before <paramref name="existing"/> in
+        /// navigation order (e.g. a menu entry cloned next to another one). Unlike
+        /// <see cref="AddNavigatable(NavigatableBehaviour)"/> this keeps "Add All Children On
+        /// Awake" groups intact, since the children were already added when the group woke up.
+        /// </summary>
+        public void InsertNavigatableBefore(NavigatableBehaviour existing, NavigatableBehaviour navigatable)
+        {
+            _AddNavigatable(navigatable);
+            int index = _navigatables.IndexOf(existing);
+            if (index < 0) return;   // existing isn't in this group: leave the new one at the end
+
+            _navigatables.Remove(navigatable);
+            _navigatables.Insert(index, navigatable);
+        }
+
         public void RemoveNavigatable(NavigatableBehaviour navigatable)
         {
             if (SelectedBehaviour == navigatable && SelectedBehaviour != null)

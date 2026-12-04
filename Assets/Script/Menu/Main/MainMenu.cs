@@ -1,6 +1,10 @@
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 using YARG.Core.Input;
+using YARG.Core.Logging;
+using YARG.Integration.RemotePlay;
+using YARG.Localization;
 using YARG.Menu.MusicLibrary;
 using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
@@ -39,6 +43,61 @@ namespace YARG.Menu.Main
             {
                 SettingsMenu.Instance.gameObject.SetActive(true);
             }
+
+            AddRemotePlayEntry();
+        }
+
+        /// <summary>
+        /// Adds the "Remote Play" entry above Credits by cloning that entry, so it matches the
+        /// menu's look without a prefab edit.
+        /// </summary>
+        private void AddRemotePlayEntry()
+        {
+            NavigatableButton credits = null;
+            foreach (var button in GetComponentsInChildren<NavigatableButton>(true))
+            {
+                if (button.name == "Credits")
+                {
+                    credits = button;
+                    break;
+                }
+            }
+
+            if (credits == null)
+            {
+                YargLogger.LogWarning("Main menu: no Credits entry to place Remote Play next to");
+                return;
+            }
+
+            var entry = Instantiate(credits.gameObject, credits.transform.parent);
+            entry.name = "Remote Play";
+            entry.transform.SetSiblingIndex(credits.transform.GetSiblingIndex());
+
+            // The clone carries Credits' click handlers: replace them
+            foreach (var unityButton in entry.GetComponentsInChildren<Button>(true))
+            {
+                unityButton.onClick = new Button.ButtonClickedEvent();
+            }
+
+            var nav = entry.GetComponent<NavigatableButton>();
+            nav.SetOnClickEvent(RemotePlay);
+
+            // LocalizeText already set "Credits" on Awake (and then disabled itself)
+            var label = entry.GetComponentInChildren<LocalizeText>(true);
+            if (label != null)
+            {
+                label.GetComponent<TextMeshProUGUI>().text = Localize.Key("Menu.Main.Options.RemotePlay");
+            }
+
+            if (credits.NavigationGroup != null)
+            {
+                credits.NavigationGroup.InsertNavigatableBefore(credits, nav);
+            }
+        }
+
+        public void RemotePlay()
+        {
+            RemotePlayDialog.Open();
         }
 
         private void OnEnable()

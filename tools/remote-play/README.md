@@ -16,9 +16,15 @@ phone (controller page) --Wi-Fi WebSocket--> host.py (this laptop) --localhost U
    python -m venv .venv
    .venv\Scripts\python -m pip install -r requirements.txt
    ```
-2. Start the host: `.venv\Scripts\python host.py`. It prints the join link and opens the
-   dashboard (`http://127.0.0.1:8642/host`) with a QR code.
-3. In YARG: **Settings > Other > Enable Remote Play**. The dashboard shows "Connected".
+2. In YARG's main menu choose **Remote Play**. The game starts the host itself (hidden, no
+   terminal) and shows the QR code, the join link and who has joined. **Close** keeps the
+   session running, so you can reopen the dialog from the menu. **Stop Session** ends it.
+   The game finds this folder by walking up from its own install folder (it works for
+   `Builds\YARG.exe` and the editor). Elsewhere, set `YARG_REMOTE_PLAY_DIR` to this folder.
+3. Or by hand: run `.venv\Scripts\python host.py`, which prints the join link and opens the
+   dashboard (`http://127.0.0.1:8642/host`), then turn on **Settings > Other > Enable Remote
+   Play**. The dashboard shows "Connected". If a host is already running, the menu entry
+   reuses it.
 4. Players scan the QR code, type a name, and tap Keys or Drums. Each player appears as a profile
    called "*name* (remote)". They choose their difficulty in the normal difficulty screen using
    the menu pad on their phone.
