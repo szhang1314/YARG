@@ -39,6 +39,7 @@ const S = {
   pointers: new Map(),      // pointerId -> button
   lastTs: 0, retry: null, joined: false,
   joining: false, tries: 0, helloTimer: null, reported: new Set(), replaced: false,
+  lastHit: new Map(),        // drum button -> timeStamp of its last hit
 };
 
 // ------------------------------------------------------------------ connection
@@ -186,8 +187,17 @@ function emit(b, pressed, ts) {
   send({ t: "in", b, p: pressed ? 1 : 0, ts: t });
 }
 
+const FLAM_MS = 45;   // a second touch on the same drum this soon is the same hit
 function hold(b, ts) {
   const n = S.down.get(b) || 0;
+  if (S.inst === "drums" && b < 16) {
+    // Finger + palm, or two fingers landing together, would otherwise be two hits, and
+    // the extra one an overhit (combo and Star Power lost). Real repeated notes on one
+    // pad are much further apart (16ths at 200 BPM: 75 ms).
+    const last = S.lastHit.get(b);
+    if (last !== undefined && ts - last < FLAM_MS) { S.down.set(b, n + 1); mark(b, true); return; }
+    S.lastHit.set(b, ts);
+  }
   if (n > 0 && S.inst === "drums" && b < 16) emit(b, false, ts - 7);   // second finger = new hit
   S.down.set(b, n + 1);
   if (n === 0 || (S.inst === "drums" && b < 16)) emit(b, true, ts);
@@ -213,16 +223,25 @@ function measure(pad) {
   zones = [];
   pad.querySelectorAll("[data-z]").forEach((el) => zones.push([el.getBoundingClientRect(), Number(el.dataset.z), el]));
 }
-function hit(x, y) {
-  for (const [r, b] of zones) if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return b;
-  return -1;
+// snap: a touch outside every zone (the gaps between drum pads, the gap above the kick)
+// counts as the nearest one instead of being dropped - glass gives no feel for edges.
+function hit(x, y, snap = false) {
+  let best = -1, bestD = Infinity;
+  for (const [r, b, el] of zones) {
+    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return b;
+    if (!snap || !el.closest(".pad") || el.closest(".pad").classList.contains("hidden")) continue;
+    const dx = Math.max(r.left - x, 0, x - r.right), dy = Math.max(r.top - y, 0, y - r.bottom);
+    const d = dx * dx + dy * dy;
+    if (d < bestD) { bestD = d; best = b; }
+  }
+  return best;
 }
 function mark(b, on) { for (const [, z, el] of zones) if (z === b) el.classList.toggle("on", on); }
 
-function wirePad(pad, slide) {
+function wirePad(pad, slide, snap = false) {
   pad.addEventListener("pointerdown", (e) => {
     e.preventDefault();
-    const b = hit(e.clientX, e.clientY);
+    const b = hit(e.clientX, e.clientY, snap);
     if (b < 0) return;
     S.pointers.set(e.pointerId, b);
     hold(b, e.timeStamp);
@@ -477,7 +496,7 @@ $("calib-skip").onclick = () => hideCalibration();
 
 tagZones();
 wirePad($("pad-keys"), true);
-wirePad($("pad-drums"), false);
+wirePad($("pad-drums"), false, true);
 wirePad($("pad-menu"), false);
 
 // ?demo=keys|drums|menu shows a layout without joining (nothing is sent)

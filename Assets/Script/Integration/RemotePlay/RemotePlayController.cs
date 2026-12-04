@@ -17,6 +17,7 @@ using YARG.Core.Logging;
 using YARG.Input.Devices;
 using YARG.Player;
 using YARG.Settings;
+using YARG.Settings.Customization;
 
 namespace YARG.Integration.RemotePlay
 {
@@ -443,6 +444,11 @@ namespace YARG.Integration.RemotePlay
             profile.CurrentInstrument = instrument;
             profile.PreferredInstrument = instrument;
             if (isNew) profile.CurrentDifficulty = Difficulty.Medium;
+            // Forgiving drums for touch screens, unless the player picked another preset
+            if (profile.EnginePreset == Guid.Empty || profile.EnginePreset == EnginePreset.Default.Id)
+            {
+                profile.EnginePreset = RemoteEnginePreset().Id;
+            }
 
             var player = PlayerContainer.CreatePlayerFromProfile(profile, false);
             if (player == null)
@@ -461,6 +467,33 @@ namespace YARG.Integration.RemotePlay
             YargLogger.LogFormatInfo<string, int, string>("Remote Play: {0} joined slot {1} on {2}",
                 name, s, drums ? "drums" : "keys");
             SendState();
+        }
+
+        private static readonly Guid RemotePresetId = new("6d1f4c1e-7a52-4b8e-9c3a-52e0a1b7d001");
+
+        /// <summary>
+        /// The "Remote Play" engine preset remote players get: Default, except drums. Tapping
+        /// glass gives no feel for where a pad is or when it was struck, and the press also
+        /// carries Wi-Fi jitter, so the drum hit window is ±120 ms instead of ±70 ms, with
+        /// Casual's lane leniency. Saved like any custom preset, so it can be tuned in
+        /// YARG's preset editor (later changes there are kept).
+        /// </summary>
+        private static EnginePreset RemoteEnginePreset()
+        {
+            var presets = CustomContentManager.EnginePresets;
+            if (presets.TryGetPresetById(RemotePresetId, out var existing)) return existing;
+
+            var preset = new EnginePreset("Remote Play (forgiving drums)") { Id = RemotePresetId };
+            var window = preset.Drums.HitWindow;
+            window.IsDynamic = false;
+            window.MaxWindow = window.MinWindow = 0.24;
+            window.FrontToBackRatio = 1.0;
+            window.LaneAutohitWindow = EnginePreset.Casual.Drums.HitWindow.LaneAutohitWindow;
+            window.LaneProximityProtectionWindow =
+                EnginePreset.Casual.Drums.HitWindow.LaneProximityProtectionWindow;
+            presets.AddPreset(preset);
+            YargLogger.LogInfo("Remote Play: added the \"Remote Play (forgiving drums)\" engine preset");
+            return preset;
         }
 
         private void Leave(Slot slot)
