@@ -5,7 +5,6 @@ using YARG.Core.Input;
 using YARG.Core.Logging;
 using YARG.Integration.RemotePlay;
 using YARG.Localization;
-using YARG.Menu.Downloads;
 using YARG.Menu.MusicLibrary;
 using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
@@ -45,64 +44,41 @@ namespace YARG.Menu.Main
                 SettingsMenu.Instance.gameObject.SetActive(true);
             }
 
-            // QoL main menu: Quickplay, Practice (hub), Players (Profiles | Controls), Add Songs, History,
-            // Settings, Exit. The stock Practice and Profiles buttons call Practice()/Profiles() below, which now
-            // open the Practice hub and the Players screen; Add Songs is a clone placed after Players.
-            AddClonedEntry("Practice", "Profiles", "Add Songs", "Menu.Main.DownloadSongs", DownloadSongs);
-            // Remote Play (phones as Keys/Drums controllers) right after Add Songs
-            AddClonedEntry("Practice", "Add Songs", "Remote Play", "Menu.Main.Options.RemotePlay", RemotePlay);
-
-            // After the cloned entry exists: drop Credits, make the list scroll, fit labels left of the socials
-            MainMenuLayout.Apply(this);
+            // Stock menu layout and sizes. The stock Practice and Profiles buttons call Practice()/Profiles()
+            // below, which open the Practice hub and the Players screen; Add Songs is in Settings > Songs.
+            ReplaceCreditsWithRemotePlay();
         }
 
         /// <summary>
-        /// Adds an entry by cloning the <paramref name="template"/> button at runtime and placing it after the
-        /// <paramref name="after"/> button, so the menu prefab doesn't have to change.
+        /// The fork has no Credits entry: that slot becomes "Remote Play" (same look and menu
+        /// position, no prefab edit).
         /// </summary>
-        private NavigatableButton AddClonedEntry(string template, string after, string name, string localizationKey,
-            UnityEngine.Events.UnityAction action)
+        private void ReplaceCreditsWithRemotePlay()
         {
-            var buttons = GetComponentsInChildren<NavigatableButton>(true);
-            var source = buttons.FirstOrDefault(b => b.gameObject.name == template);
-            var anchor = buttons.FirstOrDefault(b => b.gameObject.name == after);
-            if (source == null || anchor == null)
+            var entry = GetComponentsInChildren<NavigatableButton>(true)
+                .FirstOrDefault(b => b.gameObject.name == "Credits");
+            if (entry == null)
             {
-                YargLogger.LogWarning($"Main menu has no {template}/{after} entry; the {name} entry was not added.");
-                return null;
+                YargLogger.LogWarning("Main menu: no Credits entry to turn into Remote Play");
+                return;
             }
 
-            var entry = Instantiate(source.gameObject, anchor.transform.parent);
-            entry.name = name;
-            entry.transform.SetSiblingIndex(anchor.transform.GetSiblingIndex() + 1);
+            entry.name = "Remote Play";
 
-            // A "new" badge copied from the template would be wrong here
-            foreach (var badge in entry.GetComponentsInChildren<Badge>(true))
+            // The prefab wires Credits on both components: replace, not add to, those handlers
+            foreach (var unityButton in entry.GetComponentsInChildren<UnityEngine.UI.Button>(true))
             {
-                if (badge.gameObject != entry)
-                {
-                    Destroy(badge.gameObject);
-                }
+                unityButton.onClick = new UnityEngine.UI.Button.ButtonClickedEvent();
             }
 
-            // LocalizeText already ran its Awake on the clone (setting the template's text), so set it directly
-            foreach (var text in entry.GetComponentsInChildren<TextMeshProUGUI>(true))
+            entry.ReplaceOnClickEvent(RemotePlay);
+
+            // LocalizeText already set "Credits" on Awake (and then disabled itself)
+            var label = entry.GetComponentInChildren<LocalizeText>(true);
+            if (label != null)
             {
-                if (text.GetComponent<LocalizeText>() != null)
-                {
-                    text.text = Localize.Key(localizationKey);
-                }
+                label.GetComponent<TextMeshProUGUI>().text = Localize.Key("Menu.Main.Options.RemotePlay");
             }
-
-            var button = entry.GetComponent<NavigatableButton>();
-            button.ReplaceOnClickEvent(action);
-
-            if (anchor.NavigationGroup != null)
-            {
-                anchor.NavigationGroup.InsertNavigatableAfter(anchor, button);
-            }
-
-            return button;
         }
 
         private void OnEnable()
@@ -146,11 +122,6 @@ namespace YARG.Menu.Main
         public void RemotePlay()
         {
             RemotePlayDialog.Open();
-        }
-
-        public void DownloadSongs()
-        {
-            ChartDownloadMenu.Open(ChartDownloadMenu.RefreshLibraryWithLoadingScreen);
         }
 
         /// <summary>QoL: the Players screen (Profiles | Controls tabs; Controls is the stock profile list).</summary>

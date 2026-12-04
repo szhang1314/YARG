@@ -38,7 +38,10 @@ namespace YARG.Gameplay.Player
         /// </summary>
         public const float PITCH_LABEL_LEFT_MARGIN = 0.25f;
 
-        public static readonly Color PitchLabelColor = new(1f, 1f, 1f, 0.55f);
+        public static readonly Color PitchLabelColor = new(1f, 1f, 1f, 0.85f);
+
+        /// <summary>The lyric text template (font, material, camera-facing rotation), for other vocal HUD text.</summary>
+        public TextMeshPro LyricTextTemplate => _lyricContainer != null ? _lyricContainer.LyricTextTemplate : null;
 
         /// <summary>
         /// Natural note names by pitch class. Sharps/flats are never labelled.
@@ -314,6 +317,8 @@ namespace YARG.Gameplay.Player
 
                 var label = GetPitchLabel(used++);
                 label.text = text;
+                // C carries the octave: bold, so the octave lines stand out
+                label.fontStyle = pitch % 12 == 0 ? FontStyles.Bold : FontStyles.Normal;
                 label.transform.localPosition = new Vector3(x, 0.04f, z);
                 label.gameObject.SetActive(true);
             }

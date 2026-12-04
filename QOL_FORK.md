@@ -154,17 +154,18 @@ list, rows, sidebar, buttons, fonts, menu palette) through a small kit, and the 
 | Quickplay | stock music library | unchanged |
 | **Practice** | **Practice hub** (`PracticeHubMenu`, `MenuManager.Menu.PracticeHub`) | rows: **Song Practice** (stock practice: music library in Practice mode), **Pitch Practice**, **Improvement** (profile → song → sections); the side panel describes the selected row; Back → main menu |
 | **Players** | one screen, header tabs **Profiles \| Controls** (`PlayersTabs`) | Profiles = our `ProfilesMenu` list; Controls = the stock Profiles/connections screen (`ProfileListMenu`) with the same header injected. **Left/Right** (or clicking a tab) switches; the tabs swap the top menu (`MenuManager.SwapTopMenu`), so Back from either tab returns to the main menu. If `profiles.db` is unavailable, Players opens on Controls |
-| **Download Songs** | Downloads | now a real entry (clone of a main-menu button, placed after Players); the Blue help-bar shortcut and the music library's More Options entry stay |
 | History | stock | |
 | Settings | stock | |
-| Exit | stock | (Credits stays hidden) |
+| **Remote Play** | Remote Play dialog | the stock Credits entry, renamed and rewired (same slot) |
+| Exit | stock | |
 
 Removed as top-level entries: Pitch Practice, Practice Improvement, Controls, Profiles. Kept paths: a profile
 page's **Practice Improvement →** row; Quickplay's Profile overlay → Create Profile (still ends at the main
 menu; header tabs are hidden while creating); the Who's Playing / no-microphone / no-players hints now say
 **Players → Controls**. The prefab's persistent onClick targets are unchanged (`MainMenu.Practice` now opens the
-hub, `MainMenu.Profiles` opens Players), so there is no prefab edit. `MainMenuLayout` (scroll when offscreen,
-labels fitted left of the socials, Credits hidden) runs after the Download Songs clone is added.
+hub, `MainMenu.Profiles` opens Players), so there is no prefab edit. The menu keeps the stock layout and sizes (2026-12-04: the
+scrolling `MainMenuLayout` and the cloned Add Songs entry were removed at the user's request). Add Songs
+lives in Quickplay's More Options popup (**Add Songs...**, after Scan Songs).
 
 #### The kit (`Assets/Script/Menu/QolKit/`, namespace `YARG.Menu.QolKit`)
 

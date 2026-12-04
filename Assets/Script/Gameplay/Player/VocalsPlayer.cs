@@ -18,7 +18,7 @@ using YARG.Settings;
 
 namespace YARG.Gameplay.Player
 {
-    public class VocalsPlayer : BasePlayer
+    public partial class VocalsPlayer : BasePlayer
     {
         public VocalsEngineParameters EngineParams { get; private set; }
         public VocalsEngine           Engine       { get; private set; }
@@ -505,6 +505,9 @@ namespace YARG.Gameplay.Player
                     _needleTransform.rotation = Quaternion.Lerp(_needleTransform.rotation,
                         Quaternion.Euler(0f, 90f, 0f), Time.deltaTime * NEEDLE_ROT_LERP);
                 }
+
+                // QoL: "F#4 · 20 cents flat" beside the needle
+                UpdatePitchReadout(_lastTargetNote, lastNotePitch, Engine.PitchSang);
             }
         }
 

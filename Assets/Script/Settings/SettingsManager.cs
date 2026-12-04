@@ -165,6 +165,7 @@ namespace YARG.Settings
                 nameof(Settings.VocalPitchZoom),
                 nameof(Settings.VocalZoomFollowsPhrases),
                 nameof(Settings.ShowVocalPitchLabels),
+                nameof(Settings.ShowVocalPitchReadout),
                 nameof(Settings.EnableTrackEffects),
                 nameof(Settings.EnableHighwayAnimation),
                 new FieldMetadata(nameof(Settings.KickBounceMultiplier), isAdvanced: true),

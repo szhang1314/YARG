@@ -642,7 +642,7 @@
                     "RandomSong": "Random Song",
                     "BackToTop": "Back to Top",
                     "ScanSongs": "Scan Songs",
-                    "DownloadSongs": "Download Songs...",
+                    "DownloadSongs": "Add Songs...",
                     "SortBy": "Sort By: {0}",
                     "GoToSection": "Go To Section...",
                     "AddToFavorites": "Add To Favorites",
@@ -831,19 +831,19 @@
             "ListDetail": "{0} picks · {1} plays",
             "CreateProfile": "+ Create Profile",
             "AboutTitle": "Profiles and Controls",
-            "About": "Players has two tabs (Left/Right). Controls are the controllers and settings players connect with. Profiles are the people.\n\nIn Quickplay, open Profile (Select) to choose the current profile: songs you start there are its picks, and its Recommended / Played / Not Played views use only those picks, never another player's.\n\nIn Difficulty Select, set \"Who's Playing\" for each player: everyone with a profile gets their accuracy recorded.",
+            "About": "Profiles are people. Controls are their controllers.\n\nPick the current profile in Quickplay (Select). Set Who's Playing in Difficulty Select to record accuracy.",
             "RenameTitle": "Rename {0}",
             "DeleteTitle": "Delete {0}?",
             "DeleteMessage": "{0}'s picks, plays and practice history are deleted. Scores and controls are kept.",
             "Deleted": "Deleted {0}",
             "CreateTitle": "Create Profile",
-            "CreateSubtitle": "Answer just ONE of the three — one is all it needs.",
-            "CreateHint": "Choose a tab, then add 1 to 10 answers. No repeats.",
+            "CreateSubtitle": "What do you like to play?",
+            "CreateHint": "Add 1 to 10 answers. No repeats.",
             "NameRow": "Name: {0}",
             "NameEmpty": "(choose a name)",
             "NameTitle": "Profile Name",
-            "OneIsEnough": "PICK ONE TAB — ONLY ONE IS NEEDED",
-            "OneIsEnoughLong": "Only one tab is needed: pick genres, artists OR songs you like (1 to 10). You can fill more, but one is enough to start your recommendations. They fade out as you pick real songs.",
+            "OneIsEnough": "ONE TAB IS ENOUGH",
+            "OneIsEnoughLong": "These start your recommendations; your real picks take over as you play.",
             "TabActive": "» ",
             "TabCount": "{0} / {1}",
             "Tab": {
@@ -904,7 +904,7 @@
                 "ChooseSong": "{0}'s practiced songs, most recent first.",
                 "Hint": "Practice attempts are logged for players with a profile in Who's Playing.",
                 "AboutTitle": "How It Works",
-                "About": "Each time a practice loop finishes or restarts, the section changes, or you leave practice, every player with a profile gets an attempt with their hit %.\n\nPick a song to see each section's progress, its weakest sections, and filter by speed.",
+                "About": "Every practice loop saves an attempt with your hit % for each player with a profile.\n\nPick a song to see its weakest sections.",
                 "NoProfiles": "No profiles yet. Create one from Profiles.",
                 "NoAttempts": "No practice attempts yet.",
                 "NoAttemptsAtSpeed": "No attempts at this speed.",
@@ -2131,6 +2131,10 @@
             "ShowVocalPitchLabels": {
                 "Name": "Show Pitch Labels on Vocal Lane",
                 "Description": "If enabled, note names are shown along the left edge of the vocal lane. C notes also show their octave (C4 is middle C). More names appear as the lane gets taller or more zoomed in."
+            },
+            "ShowVocalPitchReadout": {
+                "Name": "Show Live Pitch Readout",
+                "Description": "If enabled, the note you are singing (e.g. F#4) and how far it is from the target note are shown beside the pitch arrow."
             },
             "EnableTrackEffects": {
                 "Name": "Enable Track Effects",

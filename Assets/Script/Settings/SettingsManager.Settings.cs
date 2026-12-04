@@ -425,7 +425,8 @@ namespace YARG.Settings
             public SliderSetting VocalLaneHeight { get; } = new(1f, 1f, 2f);
             public SliderSetting VocalPitchZoom { get; } = new(1f, 1f, 3f);
             public ToggleSetting VocalZoomFollowsPhrases { get; } = new(false);
-            public ToggleSetting ShowVocalPitchLabels { get; } = new(false);
+            public ToggleSetting ShowVocalPitchLabels { get; } = new(true);
+            public ToggleSetting ShowVocalPitchReadout { get; } = new(true);
             public ToggleSetting EnableTrackEffects { get; } = new(true);
             public ToggleSetting EnableHighwayAnimation { get; } = new(true);
             public SliderSetting KickBounceMultiplier { get; } = new(1f, 0f, 2f);

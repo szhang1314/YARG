@@ -220,19 +220,18 @@ namespace YARG.Menu.QolKit
         }
 
         /// <summary>Hides the stock tab icon slot when a tab has no icon (it would draw a white square).</summary>
+        /// Checked every frame (a handful of tabs): the strip rebuilds its tabs whenever it is shown again, often
+        /// with the same count, so a "count changed" shortcut left the rebuilt tabs' white squares showing.
         private sealed class QolTabIcons : MonoBehaviour
         {
-            private int _count = -1;
-
             private void LateUpdate()
             {
-                if (transform.childCount == _count) return;
-                _count = transform.childCount;
-
                 foreach (Transform tab in transform)
                 {
                     var container = tab.Find("Icon Container");
-                    var icon = container != null ? container.GetComponentInChildren<Image>(true) : null;
+                    if (container == null || !container.gameObject.activeSelf) continue;
+
+                    var icon = container.GetComponentInChildren<Image>(true);
                     if (icon != null && icon.sprite == null) container.gameObject.SetActive(false);
                 }
             }
