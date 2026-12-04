@@ -195,7 +195,7 @@ class Host:
             raise
         finally:
             who = player.name if player is not None else "phone (not joined)"
-            self.event(f"{ip}: {who} disconnected (code {ws.close_code})")
+            self.event(f"{ip}: {who} disconnected - {_close_reason(ws.close_code)}")
             if pinger:
                 pinger.cancel()
             if player is not None and self.sockets.get(player.slot) is ws:
@@ -301,6 +301,20 @@ class Host:
         app.router.add_post("/api/clientlog", self.client_log)
         app.router.add_static("/static", STATIC)
         return app
+
+
+def _close_reason(code: int | None) -> str:
+    """A WebSocket close code, in words, for the event log."""
+    if code in (1000, 1005):
+        return "closed normally"
+    if code == 1001:
+        return "the phone left or reloaded the page"
+    if code in (1008, 1009, 1002, 1003, 1007):
+        return "the phone sent something the host couldn't accept"
+    if code == 1011:
+        return "the host hit an internal error"
+    return ("the connection dropped without a goodbye (phone locked or slept, lost Wi-Fi, "
+            "or stopped answering keep-alive pings)")
 
 
 def _is_local(request: web.Request) -> bool:

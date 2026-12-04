@@ -64,17 +64,15 @@ function connect() {
     setConn(false);
     releaseAll(performance.now(), false);
     if (S.joined) { S.retry = setTimeout(connect, 1000); return; }
-    if (S.joining) {
-      joinFailed(opened
-        ? `the host closed the connection before letting you in (code ${ev.code})`
-        : `couldn't open the live connection to the host (code ${ev.code})`);
-    }
+    if (S.joining) joinFailed(closeReason(ev.code, opened));
   };
   if (S.joining) {
     S.helloTimer = setTimeout(() => {
       if (S.joined || !S.joining) return;
       $("join-msg").textContent = "The host isn't answering yet...";
-      report(`no welcome after 6 s (socket state ${ws.readyState})`);
+      report(ws.readyState === WebSocket.OPEN
+        ? "connected, but the host hasn't let this phone in after 6 seconds"
+        : "still trying to open the live connection after 6 seconds");
     }, 6000);
   }
 }
@@ -82,6 +80,25 @@ function connect() {
 // Before joining, a failed connection used to leave the page on "Connecting..." forever.
 // Now it says why, retries, and tells the host (plain HTTP gets through when the WebSocket
 // doesn't), so the failure shows up in host.log, the dashboard and YARG's dialog.
+// WebSocket close codes, in words (shown to the player and sent to the host's log).
+function closeReason(code, opened) {
+  if (!opened) {
+    return "this phone reached the game's page but not its live connection. Something between " +
+      "the phone and the laptop is blocking it - most often a VPN or iCloud Private Relay on the " +
+      "phone, a guest or isolated Wi-Fi network, or the phone being on mobile data";
+  }
+  switch (code) {
+    case 1000: return "the host ended the connection before letting you in";
+    case 1001: return "the host is shutting down or restarting";
+    case 1008:
+    case 1009: return "the host didn't accept what this page sent - reload the page";
+    case 1011: return "the host hit an internal error - check its log";
+    case 1012:
+    case 1013: return "the host is restarting - it should come back in a moment";
+    default:   return "the connection to the laptop dropped (weak Wi-Fi, or the phone switched networks)";
+  }
+}
+
 function joinFailed(why) {
   S.tries += 1;
   $("join-msg").textContent = `Not connected: ${why}. Retrying (${S.tries})...`;
