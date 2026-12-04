@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using TMPro;
 using UnityEngine;
@@ -8,6 +10,7 @@ using YARG.Localization;
 using YARG.Menu.MusicLibrary;
 using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
+using YARG.Menu.QolKit;
 using YARG.Menu.Settings;
 using YARG.Settings;
 
@@ -47,6 +50,53 @@ namespace YARG.Menu.Main
             // Stock menu layout and sizes. The stock Practice and Profiles buttons call Practice()/Profiles()
             // below, which open the Practice hub and the Players screen; Add Songs is in Quickplay's More Options.
             ReplaceCreditsWithRemotePlay();
+            ApplyEntryOrder();
+        }
+
+        /// <summary>QoL: the user's fixed main menu order (entry GameObject names). Entries not listed keep their
+        /// stock place after these.</summary>
+        private static readonly string[] EntryOrder =
+        {
+            "Quickplay", "Profiles", "Remote Play", "Replays", "Practice", "Settings", "Exit"
+        };
+
+        private void ApplyEntryOrder()
+        {
+            var entries = GetComponentsInChildren<NavigatableButton>(true)
+                .Where(b => b.transform.parent != null && b.transform.parent.name == "Menu Options")
+                .OrderBy(b => b.transform.GetSiblingIndex())
+                .ToList();
+            if (entries.Count < 2) return;
+
+            var slots = entries.Select(e => e.transform.GetSiblingIndex()).ToList();
+            var ordered = entries
+                .Select((entry, stockIndex) => (entry, stockIndex))
+                .OrderBy(x => Array.IndexOf(EntryOrder, x.entry.name) is var i and >= 0 ? i : EntryOrder.Length)
+                .ThenBy(x => x.stockIndex)
+                .Select(x => x.entry)
+                .ToList();
+
+            foreach (var name in EntryOrder)
+            {
+                if (entries.All(e => e.name != name)) YargLogger.LogFormatWarning("Main menu: no {0} entry to order", name);
+            }
+
+            // Reuse the entries' own sibling slots (ascending), so the layout group shows the new order
+            for (int i = 0; i < ordered.Count; i++)
+            {
+                ordered[i].transform.SetSiblingIndex(slots[i]);
+            }
+
+            // The navigation group read its entries in Awake (stock order). Re-sort its list in place: re-adding
+            // would subscribe each entry's selection event twice (removing doesn't unsubscribe).
+            var group = entries[0].transform.parent.GetComponentInParent<NavigationGroup>(true);
+            var list = group != null ? QolStock.Field<List<NavigatableBehaviour>>(group, "_navigatables") : null;
+            if (list == null) return;
+
+            var hierarchyOrder = group.GetComponentsInChildren<NavigatableBehaviour>(true).ToList();
+            group.ClearSelection();
+            list.Sort((a, b) => hierarchyOrder.IndexOf(a).CompareTo(hierarchyOrder.IndexOf(b)));
+            if (list.Count > 0) group.SelectFirst();
         }
 
         /// <summary>
