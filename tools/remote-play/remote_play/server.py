@@ -15,6 +15,7 @@ import asyncio
 import collections
 import json
 import logging
+import re
 import socket
 import time
 from pathlib import Path
@@ -142,8 +143,8 @@ class Host:
         ws = web.WebSocketResponse(heartbeat=10.0, max_msg_size=4096)
         await ws.prepare(request)
         _set_nodelay(request)
-        ip = request.remote or "?"
-        self.event(f"{ip}: connection opened")
+        src = _who(request)
+        self.event(f"{src}: connection opened")
         player: Player | None = None
         pinger: asyncio.Task | None = None
         try:
@@ -168,8 +169,8 @@ class Host:
                             # from each other every second and neither stays joined.
                             await self._send(old, {"t": "replaced"})
                             await old.close()
-                            self.event(f"{ip}: {player.name} moved to a newer tab or connection")
-                        self.event(f"{ip}: {player.name} joined on {player.inst} (P{player.slot})")
+                            self.event(f"{src}: {player.name} moved to a newer tab or connection")
+                        self.event(f"{src}: {player.name} joined on {player.inst} (P{player.slot})")
                         await self._send(ws, {"t": "welcome", "slot": player.slot,
                                               "inst": player.inst, "margin_ms": player.margin_ms})
                         await self._send(ws, self.yarg_state)
@@ -191,18 +192,18 @@ class Host:
                 except BadMessage as exc:
                     await self._send(ws, {"t": "error", "msg": str(exc)})
                     if player is None:
-                        self.event(f"{ip}: refused - {exc}")
+                        self.event(f"{src}: refused - {exc}")
                         break
                 except SessionFull as exc:
-                    self.event(f"{ip}: refused - {exc}")
+                    self.event(f"{src}: refused - {exc}")
                     await self._send(ws, {"t": "error", "msg": str(exc)})
                     break
         except Exception as exc:
-            self.event(f"{ip}: connection error - {type(exc).__name__}: {exc}")
+            self.event(f"{src}: connection error - {type(exc).__name__}: {exc}")
             raise
         finally:
             who = player.name if player is not None else "phone (not joined)"
-            self.event(f"{ip}: {who} disconnected - {_close_reason(ws.close_code)}")
+            self.event(f"{src}: {who} disconnected - {_close_reason(ws.close_code)}")
             if pinger:
                 pinger.cancel()
             if player is not None and self.sockets.get(player.slot) is ws:
@@ -222,7 +223,7 @@ class Host:
         return player
 
     async def index(self, request: web.Request) -> web.FileResponse:
-        self.event(f"{request.remote}: page opened")
+        self.event(f"{_who(request)}: page opened")
         return web.FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-store"})
 
     async def client_log(self, request: web.Request) -> web.Response:
@@ -233,7 +234,7 @@ class Host:
             msg = str(json.loads(raw).get("msg", ""))
         except (ValueError, AttributeError):
             msg = raw
-        self.event(f"{request.remote} (phone): {msg[:300]}")
+        self.event(f"{_who(request)}: phone reports: {msg[:300]}")
         return web.json_response({"ok": True})
 
     async def status(self, request: web.Request) -> web.Response:
@@ -309,6 +310,47 @@ class Host:
         app.router.add_post("/api/clientlog", self.client_log)
         app.router.add_static("/static", STATIC)
         return app
+
+
+def _who(request: web.Request) -> str:
+    """Who an event is about, for the log: 'phone 3fa2 (Android Pixel 8 Chrome, 192.168.0.50) tab 7c'.
+    The phone id is the start of its rejoin id (the page keeps it in a cookie, so even the
+    first page load carries it once the phone has been here before); the tab id tells two
+    tabs on one phone apart (WebSocket and phone reports only)."""
+    rid = request.cookies.get("rp_rid", "")
+    phone = f"phone {rid[:4]}" if re.fullmatch(r"[0-9a-f]{8,64}", rid) else "new phone"
+    label = f"{phone} ({_device(request.headers.get('User-Agent', ''))}, {request.remote or '?'})"
+    tab = request.query.get("tab", "")
+    if re.fullmatch(r"[0-9a-f]{1,8}", tab):
+        label += f" tab {tab}"
+    return label
+
+
+def _device(ua: str) -> str:
+    """Rough device + browser from a User-Agent ('iPhone Safari', 'Android SM-S918B Chrome')."""
+    if "iPhone" in ua:
+        dev = "iPhone"
+    elif "iPad" in ua:
+        dev = "iPad"
+    elif "Android" in ua:
+        m = re.search(r"Android [\d.]+; ([^;)]+?)(?: Build/[^;)]*)?[;)]", ua)
+        model = m.group(1).strip() if m else ""
+        # newer Chrome reports the model as just "K"
+        dev = f"Android {model}" if model and model != "K" else "Android"
+    elif "Windows" in ua:
+        dev = "Windows"
+    elif "Mac OS" in ua:
+        dev = "Mac"
+    elif "Linux" in ua:
+        dev = "Linux"
+    else:
+        dev = "unknown device"
+    for key, name in (("SamsungBrowser", "Samsung Internet"), ("FxiOS", "Firefox"),
+                      ("Firefox", "Firefox"), ("EdgA", "Edge"), ("Edg", "Edge"),
+                      ("CriOS", "Chrome"), ("Chrome", "Chrome"), ("Safari", "Safari")):
+        if key in ua:
+            return f"{dev} {name}"
+    return dev
 
 
 async def _no_stale_static(request: web.Request, response: web.StreamResponse) -> None:

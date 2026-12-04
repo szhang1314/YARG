@@ -186,27 +186,48 @@ def test_events_record_refusals_and_phone_reports():
         host = Host(Session(token="GOOD22"), port=0)
         server = TestServer(host.app(), host="127.0.0.1")
         await server.start_server()
+        iphone = {"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) "
+                                "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 "
+                                "Mobile/15E148 Safari/604.1",
+                  "Cookie": "rp_rid=3fa2b1c4d5e6f70812345678"}
         try:
-            async with aiohttp.ClientSession() as http:
+            async with aiohttp.ClientSession(headers=iphone) as http:
                 await http.get(server.make_url("/?s=GOOD22"))
-                ws = await http.ws_connect(server.make_url("/ws"))
+                ws = await http.ws_connect(server.make_url("/ws?tab=7c"))
                 await ws.send_str(json.dumps({"t": "hello", "token": "BAD", "name": "x",
                                               "inst": "keys", "rid": "rid-12345678"}))
                 await ws.receive()
                 await ws.receive()
-                await http.post(server.make_url("/api/clientlog"),
+                await http.post(server.make_url("/api/clientlog?tab=7c"),
                                 data=json.dumps({"msg": "join failed: code 1006"}))
+            async with aiohttp.ClientSession() as http:       # a phone seen for the first time
+                await http.get(server.make_url("/?s=GOOD22"))
                 await asyncio.sleep(0.05)
                 return (await (await http.get(server.make_url("/api/status"))).json())["events"]
         finally:
             await server.close()
 
     msgs = [e["msg"] for e in asyncio.run(go())]
-    assert any(m.endswith("page opened") for m in msgs), msgs
-    assert any("connection opened" in m for m in msgs), msgs
-    assert any("refused - wrong or expired" in m for m in msgs), msgs
-    assert any("phone (not joined) disconnected" in m for m in msgs), msgs
-    assert any("(phone): join failed: code 1006" in m for m in msgs), msgs
+    me = "phone 3fa2 (iPhone Safari, 127.0.0.1)"
+    assert f"{me}: page opened" in msgs, msgs
+    assert f"{me} tab 7c: connection opened" in msgs, msgs
+    assert any(m.startswith(f"{me} tab 7c: refused - wrong or expired") for m in msgs), msgs
+    assert any(m.startswith(f"{me} tab 7c: phone (not joined) disconnected") for m in msgs), msgs
+    assert f"{me} tab 7c: phone reports: join failed: code 1006" in msgs, msgs
+    assert any(m.startswith("new phone (") and m.endswith("page opened") for m in msgs), msgs
+
+
+def test_device_names_from_user_agents():
+    from remote_play.server import _device
+    assert _device("Mozilla/5.0 (Linux; Android 14; SM-S918B Build/UP1A.231005.007; wv) "
+                   "AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36") == "Android SM-S918B Chrome"
+    assert _device("Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) "
+                   "Chrome/131.0.0.0 Mobile Safari/537.36") == "Android Chrome"
+    assert _device("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 "
+                   "SamsungBrowser/26.0 Chrome/122.0 Mobile Safari/537.36") == "Android Pixel 8 Samsung Internet"
+    assert _device("Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 "
+                   "(KHTML, like Gecko) CriOS/131.0 Mobile/15E148 Safari/604.1") == "iPhone Chrome"
+    assert _device("") == "unknown device"
 
 
 def test_qr_png_and_shutdown_for_the_in_game_dialog():

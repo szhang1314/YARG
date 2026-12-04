@@ -16,6 +16,10 @@ function randomId() {
 }
 const RID = store.getItem("rp_rid") || randomId();
 store.setItem("rp_rid", RID);
+// So the host's log can say which phone (cookie: sent with every request, even the page
+// load) and which tab of it (sent with the live connection and with problem reports).
+document.cookie = `rp_rid=${RID}; path=/; max-age=31536000; SameSite=Lax`;
+const TAB = randomId().slice(0, 2);
 
 const MENU = { up: 16, down: 17, left: 18, right: 19, ok: 20, back: 21, start: 22 };
 const KEYMAP = {
@@ -49,7 +53,7 @@ function connect() {
     try { prev.close(); } catch { /* already closed */ }
   }
   let ws;
-  try { ws = new WebSocket(`ws://${location.host}/ws`); } catch (e) {
+  try { ws = new WebSocket(`ws://${location.host}/ws?tab=${TAB}`); } catch (e) {
     joinFailed(`this browser can't open the live connection (${e.message || e})`);
     return;
   }
@@ -120,8 +124,8 @@ function report(msg) {
   if (S.reported.has(msg)) return;   // once per distinct problem, not once per retry
   S.reported.add(msg);
   try {
-    fetch("/api/clientlog", { method: "POST", keepalive: true,
-      body: JSON.stringify({ msg: `${msg} | ${navigator.userAgent}` }) }).catch(() => {});
+    fetch(`/api/clientlog?tab=${TAB}`, { method: "POST", keepalive: true,
+      body: JSON.stringify({ msg }) }).catch(() => {});
   } catch { /* nothing more we can do */ }
 }
 
