@@ -42,6 +42,9 @@ namespace YARG.Menu
         private Dictionary<Menu, MenuObject> _menus;
 
         private readonly Stack<Menu> _openMenus = new();
+
+        /// <summary>The menu on top (None when no menu is open).</summary>
+        public Menu CurrentMenu => _openMenus.Count > 0 ? _openMenus.Peek() : Menu.None;
         private Coroutine _reactivateCoroutine;
 
         protected override void SingletonAwake()

@@ -506,7 +506,35 @@
             "LeaveMessage": "{0} download(s) haven't finished. Leaving cancels them.",
             "Stay": "Stay",
             "CancelAndLeave": "Cancel and Leave",
-            "RescanFailed": "Couldn't rescan songs: {0}"
+            "RescanFailed": "Couldn't rescan songs: {0}",
+            "Supplement": {
+                "Button": "Download + Supplement",
+                "Again": "Supplement",
+                "Title": "Download + Supplement: {0}",
+                "Intro": "After the download, the chart generator adds the parts this chart is missing (vocals, drums, bass when it's confident; there is no keys generator yet). Hand-charted parts are never changed, and the original file is kept next to it as .orig. It runs in the background, one song at a time, and keeps going if you leave this menu.",
+                "UrlLabel": "YouTube URL (optional): better audio for the generator. It is lined up with the chart's audio first and only used if it matches.",
+                "UrlPlaceholder": "https://www.youtube.com/watch?v=...",
+                "LyricsLabel": "Lyrics (optional, plain text or LRC). Empty: looked up online.",
+                "LyricsPlaceholder": "Paste lyrics here. Esc or a click outside ends typing.",
+                "Start": "Start",
+                "TypeUrl": "Type URL",
+                "TypeLyrics": "Type Lyrics",
+                "SetupTitle": "Set Up the Chart Generator",
+                "SetupMessage": "Supplementing runs rhythm_game_generator, a separate Python program on this computer. Choose its folder (the one with scripts/supplement_chart.py). Its .venv Python is used unless SupplementPythonPath is set in settings.json.",
+                "ChooseFolder": "Choose Folder",
+                "NotGenerator": "That folder has no scripts/supplement_chart.py.",
+                "NoPython": "No Python found for the chart generator: create its .venv, or set SupplementPythonPath in settings.json.",
+                "NotSupplementable": "{0} can't be supplemented (only .sng files and chart folders can).",
+                "AutoNoGenerator": "Auto-supplement is on, but the chart generator isn't set up. Use Download + Supplement once to choose its folder.",
+                "Queued": "Supplement queued",
+                "Running": "Supplementing {0}",
+                "Done": "Supplemented",
+                "Nothing": "Nothing added",
+                "Failed": "Supplement failed",
+                "Toast": "Supplemented {0}: {1}",
+                "NothingToast": "{0}: {1}",
+                "FailedToast": "Couldn't supplement {0}: {1}"
+            }
         },
         "PitchPractice": {
             "Title": "Pitch Practice",
@@ -1382,6 +1410,7 @@
             "MusicLibrary": "Music Library",
             "PlayAShow": "Play A Show",
             "ScanningOptions": "Scanning Options",
+            "ChartSupplement": "Chart Generator",
             "RB3E": "RB3E Settings",
             "Customization": "Buffer Customization",
             "StageKitDMXChannels": "Basic DMX Channels",
@@ -1409,6 +1438,10 @@
             "OpenPersistentDataPath": "Open Persistent Data Path"
         },
         "Setting": {
+            "AutoSupplementDownloads": {
+                "Name": "Auto-Supplement Downloads",
+                "Description": "After a chart download installs, run the external chart generator (rhythm_game_generator) to add the parts the chart is missing: vocals, drums, and bass when it's confident. Hand-charted parts are never changed. Needs the generator set up (Download + Supplement in Download Songs asks for its folder). Each song takes a few minutes of GPU work in the background, one at a time."
+            },
             "AllowDuplicateSongs": {
                 "Name": "Allow Duplicate Songs",
                 "Description": "Allows duplicate songs to be scanned and displayed in the library. <color=white>Rescan required if changed!</color>"

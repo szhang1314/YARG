@@ -89,6 +89,8 @@ namespace YARG.Settings
                 new HeaderMetadata("PlayAShow"),
                 nameof(Settings.PlayAShowTimeout),
                 nameof(Settings.RequireAllDifficulties),
+                new HeaderMetadata("ChartSupplement"),
+                nameof(Settings.AutoSupplementDownloads),
             },
             new MetadataTab("Sound", icon: "Sound")
             {

@@ -75,6 +75,15 @@ namespace YARG.Settings
             public string OnyxPath = null;
 
             /// <summary>
+            /// The rhythm_game_generator checkout (the folder holding scripts/supplement_chart.py) used by Download +
+            /// Supplement and auto-supplement. Set by the downloads menu's folder prompt (null: not set up).
+            /// </summary>
+            public string SupplementGeneratorPath = null;
+
+            /// <summary>Python for the generator (null: the generator's own .venv). Edit settings.json to set it.</summary>
+            public string SupplementPythonPath = null;
+
+            /// <summary>
             /// Custom location of the recommendations' similarity.json (a file, or a folder holding one).
             /// Empty: &lt;persistent data&gt;/recommendations/similarity.json. Edit settings.json to set it.
             /// </summary>
@@ -221,6 +230,12 @@ namespace YARG.Settings
 
             public SliderSetting PlayAShowTimeout { get; } = new (10.0f, 1.0f, 30.0f);
             public ToggleSetting RequireAllDifficulties { get; } = new(true);
+
+            /// <summary>
+            /// QoL: after a chart download installs, run the external chart generator to add the parts the chart
+            /// lacks. Off by default: it needs the generator installed, and each run is minutes of GPU work.
+            /// </summary>
+            public ToggleSetting AutoSupplementDownloads { get; } = new(false);
 
             public DropdownSetting<DifficultyRingMode> DifficultyRings { get; }
                 = new(DifficultyRingMode.Classic)

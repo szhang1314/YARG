@@ -93,6 +93,51 @@ These QoL changes avoid touching `.unity`/`.prefab` files where possible.
 
 ## Changelog
 
+### qol/supplement-charts (based on qol/all)
+
+**Download + Supplement: a downloaded chart gets the parts it's missing (vocals, drums, bass) from the
+rhythm_game_generator, run as a separate background program.** The generator lives outside the game (Python + GPU
+models, branch `supplement` of the generator repo); YARG only runs its `scripts/supplement_chart.py`, the same
+"run the player's program" pattern as Onyx. Hand-charted parts are never touched: new tracks are appended to
+notes.mid (every existing track byte-identical), on the chart's own tempo map; the original is kept as `.orig`;
+song.ini (inside the .sng) gets `supplemented = vocals,drums,...` and the name an `(HH:MM MM/DD)` tag.
+
+- **Download + Supplement button** in Download Songs' details panel, in the Open in Browser slot (Encore charts never
+  show that button; on a RhythmVerse chart with a web page the browser button keeps the slot and only the setting
+  below supplements it). Once the chart is downloaded this session it reads *Supplement* and runs on the installed
+  file without downloading again. It opens a popup with two optional fields: a **YouTube URL** (better audio for
+  the generator; it is lined up with the chart audio by cross-correlation first and only used when it matches) and
+  **lyrics** (plain text or LRC, multi-line; empty = the generator's online lookup). Popup keys: Green = Start,
+  Red = Cancel, Yellow = type the URL, Blue = type the lyrics; menu keys are off while typing (Esc ends typing).
+- **First use** asks for the generator folder (the one with `scripts/supplement_chart.py`), saved as the hidden
+  setting `SupplementGeneratorPath`. Python is the generator's `.venv` unless `SupplementPythonPath` is set in
+  settings.json.
+- **Settings > Song Manager > Chart Generator > Auto-Supplement Downloads** (default **OFF**): supplement every
+  download that installs playable (.sng or a chart folder; CON packages and archives left to extract are skipped).
+  Off by default because it needs the external generator installed, and each song is minutes of GPU work.
+- **One run at a time, for the whole game:** `ChartSupplementQueue` is global (it outlives the menu; leaving Download
+  Songs doesn't cancel supplements) and runs one script at a time, on a worker thread at below-normal priority. The
+  generator also holds a machine-wide lock. Cancel (the queue row's X) kills the script and its child processes.
+- **Progress:** supplement runs share the Download Queue panel (`Supplementing 40%  Artist - Song  generating
+  drums`); the details panel shows the selected chart's run. Each finished run toasts its summary: parts added,
+  parts skipped with the generator's reason (bass below its 0.30 confidence gate, no drum stem, keys has no
+  charter...), parts already charted, and whether the YouTube audio was used.
+- **Library refresh:** a run that changed a chart marks Download Songs (it rescans on leave, as after downloads);
+  if the menu is closed, the normal scan runs once the game is idle in the main menu or the music library (never
+  during a song, a dialog or the loading screen) and no other supplement is queued.
+
+Not verified in the Unity editor or a build: the game code was compiled with Unity's own compiler and references
+(the Assembly-CSharp response file), and `ChartSupplementer` (process runner, JSON-line parsing, chart lookup,
+cancel killing the child process) was checked with an external .NET harness against the real script. The popup's
+look and the button layout are untested on screen.
+
+Files: `Assets/Script/Downloads/ChartSupplementer.cs` (runs the script, parses its JSON lines, pure C#),
+`Assets/Script/Downloads/ChartSupplementQueue.cs` (global one-at-a-time queue),
+`Assets/Script/Menu/Downloads/ChartSupplementFeedback.cs` (settings lookup, toasts, idle rescan),
+`Assets/Script/Menu/Downloads/SupplementPopup.cs` (the popup, QoL kit), `ChartDownloadMenu.cs` (button, queue rows,
+supplement after download), `MenuManager.cs` (`CurrentMenu`), `SettingsManager*.cs` (toggle and two hidden paths),
+`en-US.json`.
+
 ### qol/download-formats (based on qol/all)
 
 **Every file type Add Songs downloads now ends up playable: .rar/.7z are extracted, and Rock Band files with
