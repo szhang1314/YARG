@@ -64,7 +64,8 @@ namespace YARG.Menu.Profiles
 
         /// <summary>
         /// Added to the stock Profiles list at runtime: hides its header, adds the kit header with the Players
-        /// tabs, and adds Left/Right (switch tab) on top of the stock scheme (which only has a hidden Back).
+        /// tabs, and adds Left/Right (switch tab) plus Yellow/Blue (Add Control / Add Bot, whose buttons were in the
+        /// hidden header) on top of the stock scheme (which only has a hidden Back).
         /// </summary>
         private sealed class ControlsHeader : MonoBehaviour
         {
@@ -97,6 +98,9 @@ namespace YARG.Menu.Profiles
                     new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", Back, hide: true),
                     new NavigationScheme.Entry(MenuAction.Left, "Menu.Common.PreviousTab", Switch),
                     new NavigationScheme.Entry(MenuAction.Right, "Menu.Common.NextTab", Switch),
+                    // The stock header held the Add Control / Add Bot buttons; it is hidden above, so they live here
+                    new NavigationScheme.Entry(MenuAction.Yellow, "Menu.ProfileList.AddProfile", AddControl),
+                    new NavigationScheme.Entry(MenuAction.Blue, "Menu.ProfileList.AddBot", AddBot),
                 }, true));
                 _pushed = true;
             }
@@ -108,6 +112,18 @@ namespace YARG.Menu.Profiles
                     Navigator.Instance?.PopScheme();
                     _pushed = false;
                 }
+            }
+
+            private void AddControl()
+            {
+                if (DialogManager.Instance.IsDialogShowing || !isActiveAndEnabled) return;
+                GetComponent<ProfileListMenu>().AddProfile();
+            }
+
+            private void AddBot()
+            {
+                if (DialogManager.Instance.IsDialogShowing || !isActiveAndEnabled) return;
+                GetComponent<ProfileListMenu>().AddBotProfile();
             }
 
             private static void Back()
