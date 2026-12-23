@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 
 namespace YARG.Downloads
@@ -53,19 +55,38 @@ namespace YARG.Downloads
         }
 
         /// <summary>
+        /// Onyx's project (in the temp folder) and the converted song before it is moved to its place. Always the same for
+        /// one package, so what a crash left can be found again.
+        /// </summary>
+        private static (string Work, string Staging) WorkFolders(string conPath)
+        {
+            using var sha = SHA1.Create();
+            string id = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(conPath))).Replace("-", "");
+            return (Path.Combine(Path.GetTempPath(), "yarg_onyx_" + id), conPath + ".converting");
+        }
+
+        /// <summary>Deletes what an interrupted conversion of <paramref name="conPath"/> left behind.</summary>
+        internal static void DeleteLeftovers(string conPath)
+        {
+            var (work, staging) = WorkFolders(conPath);
+            ChartArchives.DeletePathQuietly(work);
+            ChartArchives.DeletePathQuietly(staging);
+        }
+
+        /// <summary>
         /// Converts the CON at <paramref name="conPath"/> into a new folder next to it (named after the file, minus
         /// a "_rb3con" suffix) and deletes the CON. Returns the folder.
         /// </summary>
         /// <exception cref="ChartSourceException">Onyx failed; the CON is left in place.</exception>
         public static string Convert(string onyx, string conPath, CancellationToken cancellationToken)
         {
-            string work = Path.Combine(Path.GetTempPath(), "yarg_onyx_" + Guid.NewGuid().ToString("N"));
+            var (work, staging) = WorkFolders(conPath);
             string project = Path.Combine(work, "project");
             string target = TargetFolder(conPath);
-            string staging = target + ".converting";
 
             try
             {
+                ChartArchives.DeletePath(work);
                 Directory.CreateDirectory(work);
 
                 var (code, output) = ChartArchives.Run(onyx,

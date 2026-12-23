@@ -8,7 +8,10 @@ Personal fork of [YARC-Official/YARG](https://github.com/YARC-Official/YARG) car
   Upstream's README suggests cloning `dev` for development. `dev` has newer features, but it can also have
   unreleased engine/scoring changes and breakage. This fork tracks releases so it plays like the installed game.
   Rebase onto a newer release tag when one ships (see below).
-- Each change lives on its own `qol/<name>` branch cut from the release tag. The fork's `master` is left as upstream's.
+- **`master` is the trunk** (since 2026-12-23): everything is in it, the installed game is built from it, and new
+  `qol/<name>` branches start from it and go back through a pull request in this fork (never upstream). `qol/all` was the
+  trunk before that; sections below that say "based on qol/all" mean the same line of work.
+- Before 2026-12-23 each change lived on its own `qol/<name>` branch cut from the release tag.
 
 ## Prerequisites
 
@@ -30,7 +33,7 @@ git clone --recursive https://github.com/szhang1314/YARG.git
 cd YARG
 git remote add upstream https://github.com/YARC-Official/YARG.git
 git fetch upstream --tags
-git checkout qol/vocal-pitch-band     # or whichever qol branch
+git checkout master
 git submodule update --init --recursive
 git lfs pull
 ```
@@ -175,7 +178,7 @@ cannot hold sung notes, so once vocals were made it becomes a `notes.mid` that p
   is freed at once, and waits (shown in the queue row) until enough memory is free. Only an hour without any output
   counts as a hang.
 - **The download queue belongs to the game, not to the menu.** Downloads and supplement runs wait in one list in the
-  details column of Download Songs, which shows every job and scrolls. **Run in Background** (in the list's header and in
+  details column of Download Songs, which shows every job and scrolls. **Run While You Play** (in the list's header and in
   Settings > Song Manager > Download Songs; default **ON**) decides what happens when the menu is left:
   - ON: everything goes on, also during a song, with the same toasts and the supplement that follows a download.
   - OFF: the queue pauses, and a toast says how many are left. What is running is stopped and waits in its old place;
@@ -188,7 +191,17 @@ cannot hold sung notes, so once vocals were made it becomes a `notes.mid` that p
   the list: files stay, and the chart keeps its library mark and its Supplement button. A download takes the supplement
   that was to follow it along. Each chart has one row: Retry and Download Again replace the finished one.
 - **Nothing outlives the game:** `ChartProcesses` keeps track of the outside programs (the generator, Onyx, bsdtar) and
-  stops them and their children when the game closes. The waiting list itself isn't kept over a restart.
+  stops them and their children when the game closes. On Windows they are also in a job object that ends them when the
+  game crashes or is ended in the Task Manager; if that can't be set up, it is logged and they would go on after a crash.
+- **The queue is remembered:** `ChartQueueStore` keeps waiting and running jobs (with a pasted URL and lyrics, and the
+  supplement that was to follow a download) in `chart_downloads/queue.json` in the data folder, written after every change
+  to a temp file that then replaces the old one. At the next start they are back in the same order, but paused, whatever
+  the switch says, until Download Songs is opened once; a toast says how many. What was running starts over. A file that
+  can't be read is logged and counts as empty. Finished and failed rows aren't kept.
+- **Interrupted files:** a stopped download is deleted and downloaded again from the start. When the game ended too
+  abruptly to clean up, the next start deletes exactly what that job can have left: `<name>.part`,
+  `<name>.part.extracting` (and its `.raw`), `<package>.converting` and Onyx's project in the temp folder.
+- A chart or package that is gone when its turn comes ends as a failed row with the path; the next job goes on.
 - **Progress:** the row shows the state and a second line (the generator's current step, its report, the reason a
   download failed, else charter and source); the details panel shows the selected chart's run. Each finished run toasts
   its summary: parts added, parts skipped with the generator's reason (bass below its 0.30 confidence gate, no drum
@@ -201,11 +214,14 @@ Checked in the running game (a test build on a scratch data folder, driven by a 
 generator and Onyx): taking waiting, running, finished and failed rows off with the mouse and with a controller; leaving
 with the switch on and off, also into a song and back; the switch over a restart and from Settings; closing the game in
 the middle of a run (no process stays) and of a conversion; and that a stopped run leaves the chart byte for byte as it
-was. `ChartSupplementer` was also checked with an external .NET harness against the real script.
+was. Also closing and killing the game in the middle of a run, a real download and a conversion, then starting it again;
+damaged queue files; and one run of the real generator while a song was
+played. `ChartSupplementer` was also checked with an external .NET harness against the real script.
 
 Files: `Assets/Script/Downloads/ChartSupplementer.cs` (runs the script, parses its JSON lines, pure C#),
-`ChartSupplementQueue.cs` and `ChartDownloadQueue.cs` (one job at a time each, for the whole session), `ChartProcesses.cs`
-(the outside programs), `Assets/Script/Menu/Downloads/ChartQueueSession.cs` (the background rule, toasts, supplement after
+`ChartSupplementQueue.cs` and `ChartDownloadQueue.cs` (one job at a time each, for the whole session), `ChartQueueStore.cs`
+(the queue over a restart), `ChartProcesses.cs` (the outside programs),
+`Assets/Script/Menu/Downloads/ChartQueueSession.cs` (the background rule, toasts, supplement after
 download, library rescan), `ChartQueuePanel.cs` (the list), `ChartSupplementFeedback.cs` (state and report texts, settings
 lookup), `SupplementPopup.cs` (the popup, in the game's own dialog frame: `QolKit/QolDialog.cs`), `ChartDownloadMenu.cs`
 (button, focus), `MenuManager.cs` (`CurrentMenu`), `SettingsManager*.cs` (two toggles and two hidden paths), `en-US.json`.
@@ -233,7 +249,7 @@ from each source and running them through YARG.Core's real song scan (`CacheHand
   | MediaFire, MEGA, Drive/Dropbox folders, Xbox store pages (official DLC) | ~25% of RV entries | - | browser only | browser only (unchanged) |
 
 - **.rar / .7z** are extracted with `bsdtar` (libarchive), which Windows 10/11 ships as `C:\Windows\System32\tar.exe`
-  (also looked for in `/usr/bin`, Homebrew). Same rules as zips: staged in `<name>.extracting`, a single top folder
+  (also looked for in `/usr/bin`, Homebrew). Same rules as zips: staged in `<name>.part.extracting`, a single top folder
   flattened, `__MACOSX` dropped, absolute/`..` entries refused (listed first, and bsdtar refuses them too), 8 GB cap.
   Nothing is bundled. Without a bsdtar the old behaviour stays (saved as-is, **Show File**, extract by hand).
 - **Encrypted Rock Band audio**: after each install `ChartConCheck` opens every CON/LIVE package in the result (the
@@ -837,7 +853,7 @@ Charts come from the Encore index (enchor.us), the same one the open-source down
   the first song folder. *Change Folder* (Orange) lists your song folders and *Browse...* (YARG's folder browser); a
   folder outside your song folders is flagged. With no folder yet, Download asks for one first.
 - **Download queue:** downloads run one at a time in order; each can be cancelled from its row, the details panel, the
-  queue list or with Select. What leaving the menu does: *Run in Background* under qol/supplement-charts. The `.sng`
+  queue list or with Select. What leaving the menu does: *Run While You Play* under qol/supplement-charts. The `.sng`
   is downloaded to `<name>.sng.part`, checked (HTTP 200, Content-Length matches, `SNGPKG` header), then moved to
   `Artist - Name (Charter).sng`. If that file exists you're asked before it's replaced. Charts with a video background
   are fetched as `_novideo`.

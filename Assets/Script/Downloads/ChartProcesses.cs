@@ -1,12 +1,15 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
+using YARG.Core.Logging;
 
 namespace YARG.Downloads
 {
     /// <summary>
     /// The outside programs the download queue runs (the chart generator, Onyx, bsdtar): started below the game's
-    /// priority, stopped together with everything they started, and never left running when the game closes.
+    /// priority, stopped together with everything they started, and never left running when the game closes or crashes.
     /// Pure C# (no Unity).
     /// </summary>
     internal static class ChartProcesses
@@ -26,6 +29,8 @@ namespace YARG.Downloads
                 process.Start();
                 Running.Add(process);
             }
+
+            StopWithGame(process);
 
             try
             {
@@ -83,5 +88,81 @@ namespace YARG.Downloads
                 Running.Clear();
             }
         }
+
+        #region A crashed game
+
+        // Nobody calls KillAll when the game crashes or is ended in the Task Manager. Windows stops the processes of a job
+        // object once its last handle is closed, which happens however the game ends.
+        private const int EXTENDED_LIMIT_INFORMATION = 9;
+        private const uint LIMIT_KILL_ON_JOB_CLOSE = 0x2000;
+
+        private static IntPtr _job;
+
+        private static void StopWithGame(Process process)
+        {
+            if (Environment.OSVersion.Platform != PlatformID.Win32NT) return;
+
+            try
+            {
+                if (_job == IntPtr.Zero)
+                {
+                    var job = CreateJobObject(IntPtr.Zero, null);
+                    var limits = new ExtendedLimits { Basic = { LimitFlags = LIMIT_KILL_ON_JOB_CLOSE } };
+                    if (job == IntPtr.Zero ||
+                        !SetInformationJobObject(job, EXTENDED_LIMIT_INFORMATION, ref limits, Marshal.SizeOf(limits)))
+                    {
+                        throw new Win32Exception(Marshal.GetLastWin32Error());
+                    }
+                    _job = job;
+                }
+
+                if (!AssignProcessToJobObject(_job, process.Handle) && !process.HasExited)
+                {
+                    throw new Win32Exception(Marshal.GetLastWin32Error());
+                }
+            }
+            catch (Exception ex)
+            {
+                // The run still works, and closing the game still stops it
+                YargLogger.LogException(ex, "A background program would go on if the game crashed");
+            }
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct BasicLimits
+        {
+            public long PerProcessUserTimeLimit;
+            public long PerJobUserTimeLimit;
+            public uint LimitFlags;
+            public UIntPtr MinimumWorkingSetSize;
+            public UIntPtr MaximumWorkingSetSize;
+            public uint ActiveProcessLimit;
+            public UIntPtr Affinity;
+            public uint PriorityClass;
+            public uint SchedulingClass;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct ExtendedLimits
+        {
+            public BasicLimits Basic;
+            // IO_COUNTERS
+            public ulong ReadOperations, WriteOperations, OtherOperations, ReadBytes, WriteBytes, OtherBytes;
+            public UIntPtr ProcessMemoryLimit;
+            public UIntPtr JobMemoryLimit;
+            public UIntPtr PeakProcessMemoryUsed;
+            public UIntPtr PeakJobMemoryUsed;
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr CreateJobObject(IntPtr attributes, string name);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool SetInformationJobObject(IntPtr job, int infoClass, ref ExtendedLimits info, int length);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+
+        #endregion
     }
 }

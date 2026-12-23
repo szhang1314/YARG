@@ -88,6 +88,17 @@ namespace YARG.Downloads
 
         public static bool TargetExists(string path) => File.Exists(path) || Directory.Exists(path);
 
+        /// <summary>Where the archive <paramref name="tempPath"/> is extracted before it is moved to its place.</summary>
+        private static string Staging(string tempPath) => tempPath + ".extracting";
+
+        /// <summary>Deletes what an interrupted download to <paramref name="tempPath"/> left behind.</summary>
+        internal static void DeleteLeftovers(string tempPath)
+        {
+            DeletePathQuietly(tempPath);
+            DeletePathQuietly(Staging(tempPath));
+            DeletePathQuietly(ChartArchives.Raw(Staging(tempPath)));
+        }
+
         /// <summary>
         /// Installs the downloaded <paramref name="tempPath"/> (which is consumed). An existing file or folder is
         /// replaced only when it is <paramref name="replaceablePath"/> (the one the player agreed to replace);
@@ -111,7 +122,7 @@ namespace YARG.Downloads
 
             if (Extractable(kind))
             {
-                string staging = target + ".extracting";
+                string staging = Staging(tempPath);
                 try
                 {
                     DeletePath(staging);

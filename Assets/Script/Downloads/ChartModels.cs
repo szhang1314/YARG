@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Newtonsoft.Json;
 
 namespace YARG.Downloads
 {
@@ -93,6 +94,7 @@ namespace YARG.Downloads
         public readonly string Part;
         public readonly int Difficulty;
 
+        [JsonConstructor]
         public ChartPartDifficulty(string part, int difficulty)
         {
             Part = part;
@@ -106,6 +108,7 @@ namespace YARG.Downloads
     public sealed class RemoteChart
     {
         /// <summary>The source that listed this chart (and downloads it).</summary>
+        [JsonIgnore]
         public IChartSource Source;
 
         /// <summary>Source-specific id used to download (Encore: the chart md5; RhythmVerse: the file id).</summary>

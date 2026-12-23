@@ -251,6 +251,19 @@ namespace YARG.Downloads
             JobChanged?.Invoke(job);
         }
 
+        /// <summary>Puts a job of the last session back (see <see cref="ChartQueueStore"/>); the queue is paused.</summary>
+        internal static void Restore(ChartDownloadJob job)
+        {
+            if (job.IsPending)
+            {
+                // The game may have closed in the middle of it, too late to clean up. It starts over
+                if (!job.ConvertOnly) ChartInstaller.DeleteLeftovers(TempPath(job));
+                foreach (var con in job.EncryptedCons) OnyxConverter.DeleteLeftovers(con.Path);
+            }
+            _jobs.Add(job);
+            JobChanged?.Invoke(job);
+        }
+
         private static void Start()
         {
             if (!IsRunning && !_paused)
@@ -284,6 +297,12 @@ namespace YARG.Downloads
 
             try
             {
+                if (installed && !File.Exists(job.FinalPath) && !Directory.Exists(job.FinalPath))
+                {
+                    installed = false;
+                    throw new ChartSourceException($"The downloaded file is no longer there: {job.FinalPath}");
+                }
+
                 if (!installed)
                 {
                     await Download(job, cts.Token);
@@ -346,10 +365,12 @@ namespace YARG.Downloads
             if (!stopped) Finished?.Invoke(job);
         }
 
+        private static string TempPath(ChartDownloadJob job) => job.ExpectedPath + ".part";
+
         /// <summary>Downloads the chart's file and installs it.</summary>
         private static async UniTask Download(ChartDownloadJob job, CancellationToken token)
         {
-            string tempPath = job.ExpectedPath + ".part";
+            string tempPath = TempPath(job);
             job.State = ChartDownloadState.Downloading;
             job.Progress = 0f;
             JobChanged?.Invoke(job);

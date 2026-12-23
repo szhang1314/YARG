@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using Newtonsoft.Json.Linq;
@@ -182,6 +183,14 @@ namespace YARG.Downloads
             JobChanged?.Invoke(job);
         }
 
+        /// <summary>Puts a job of the last session back (see <see cref="ChartQueueStore"/>); the queue is paused.</summary>
+        internal static void Restore(SupplementJob job)
+        {
+            job.Download.Supplement = job;
+            _jobs.Add(job);
+            JobChanged?.Invoke(job);
+        }
+
         private static void Start()
         {
             if (!IsRunning && !_paused)
@@ -218,6 +227,12 @@ namespace YARG.Downloads
 
             try
             {
+                // It may have waited for days
+                if (!File.Exists(job.ChartPath) && !Directory.Exists(job.ChartPath))
+                {
+                    throw new ChartSourceException($"The chart is no longer there: {job.ChartPath}");
+                }
+
                 var (python, generator) = Locate?.Invoke() ?? (null, null);
                 if (generator == null)
                 {

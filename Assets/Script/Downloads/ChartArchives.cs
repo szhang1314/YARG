@@ -71,6 +71,9 @@ namespace YARG.Downloads
             }
         }
 
+        /// <summary>Where an archive is unpacked as it is, before it becomes <paramref name="destination"/>.</summary>
+        internal static string Raw(string destination) => destination + ".raw";
+
         /// <summary>
         /// Extracts <paramref name="archive"/> into the new folder <paramref name="destination"/> (which must not
         /// exist). A single top-level folder inside the archive is flattened, and macOS "__MACOSX" folders dropped,
@@ -82,7 +85,7 @@ namespace YARG.Downloads
         {
             CheckListing(tar, archive, maxBytes, cancellationToken);
 
-            string raw = destination + ".raw";
+            string raw = Raw(destination);
             DeletePath(raw);
             Directory.CreateDirectory(raw);
             try

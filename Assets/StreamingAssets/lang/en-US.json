@@ -504,14 +504,15 @@
             "ExistsTitle": "File Already Exists",
             "ExistsMessage": "{0} is already in that folder. Replace it?",
             "Replace": "Replace",
-            "RunInBackground": "Run in Background: {0}",
+            "RunInBackground": "Run While You Play: {0}",
             "PausedToast": "Download queue paused, {0} left. It goes on when you open Download Songs again.",
+            "RestoredToast": "Still in the download queue: {0}. It goes on when you open Download Songs.",
             "RescanFailed": "Couldn't rescan songs: {0}",
             "Supplement": {
                 "Button": "Download + Supplement",
                 "Again": "Supplement",
                 "Title": "Download + Supplement: {0}",
-                "Intro": "After the download, the chart generator adds the parts this chart is missing (vocals and drums, plus bass and keys when it's confident). Hand-charted parts keep playing the same, and the original file is kept next to it as .orig. Songs are done one at a time and wait while memory is low. With Run in Background on, they go on after you leave this menu.",
+                "Intro": "After the download, the chart generator adds the parts this chart is missing (vocals and drums, plus bass and keys when it's confident). Hand-charted parts keep playing the same, and the original file is kept next to it as .orig. Songs are done one at a time and wait while memory is low. With Run While You Play on, they go on after you leave this menu. Closing YARG stops them; they start over when you open this menu again.",
                 "UrlLabel": "YouTube URL (optional): better audio for the generator. It is lined up with the chart's audio first and only used if it matches.",
                 "UrlPlaceholder": "https://www.youtube.com/watch?v=...",
                 "LyricsLabel": "Lyrics (optional, plain text or LRC). Empty: the chart's own lyrics, else looked up online.",
@@ -1485,8 +1486,8 @@
                 "Description": "After each download, the chart generator adds missing parts: vocals, drums, and bass or keys when it's confident. Download + Supplement sets it up."
             },
             "DownloadInBackground": {
-                "Name": "Run in Background",
-                "Description": "Downloads and supplements go on after you leave Download Songs, also while you play. When off, leaving that menu pauses the queue until you open it again."
+                "Name": "Run While You Play",
+                "Description": "Downloads and supplements go on while you play. When off, they pause until you open Download Songs again. Closing YARG always stops them; they stay in the queue."
             },
             "AllowDuplicateSongs": {
                 "Name": "Allow Duplicate Songs",

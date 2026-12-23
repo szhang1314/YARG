@@ -103,7 +103,7 @@ namespace YARG.Menu.Downloads
         /// The searchable sources, one tab each; the Packs tab comes after them. The same objects for the whole session:
         /// the download queue outlives the menu and knows its charts by them.
         /// </summary>
-        private static readonly IChartSource[] Sources = { new EncoreChartSource(), new RhythmVerseChartSource() };
+        internal static readonly IChartSource[] Sources = { new EncoreChartSource(), new RhythmVerseChartSource() };
         private int _tab;
         private ChartLibraryIndex _library = new();
 

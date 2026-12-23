@@ -117,7 +117,7 @@ namespace YARG.Menu.Downloads
             };
 
             // The same chip as the search filters
-            var background = QolButton.CreateChip("Run in Background", header, out _switchLabel, 18);
+            var background = QolButton.CreateChip("Run While You Play", header, out _switchLabel, 18);
             ((RectTransform) background.transform).TopRight(25, 4, 310, 38);
             background.ConfirmOnClick = true;
             background.Confirmed = () => _guard(ToggleBackground);
@@ -280,7 +280,7 @@ namespace YARG.Menu.Downloads
         /// <summary>The selected row, or -1 (the switch, or nothing).</summary>
         private int SelectedRow => (_list.SelectedIndex ?? 0) - 1;
 
-        /// <summary>The "Run in Background" switch is selected, not a row.</summary>
+        /// <summary>The "Run While You Play" switch is selected, not a row.</summary>
         public bool SwitchSelected => SelectedRow < 0;
 
         /// <summary>The queue got the focus: its first row is selected (the switch when there is none).</summary>

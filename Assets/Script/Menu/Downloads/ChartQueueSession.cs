@@ -22,6 +22,8 @@ namespace YARG.Menu.Downloads
     /// <item>it says when the queue may work: while the downloads menu is open, and anywhere else when "Run in
     /// Background" is on. Otherwise leaving the menu pauses it, and opening the menu lets it go on;</item>
     /// <item>it toasts every finished download, and starts the supplement that was to follow;</item>
+    /// <item>it keeps what is waiting over a restart (<see cref="ChartQueueStore"/>). Those jobs wait, whatever the
+    /// switch says, until the downloads menu is opened;</item>
     /// <item>it rescans the song library once charts were added or changed (see <see cref="RescanWhenIdle"/>).</item>
     /// </list>
     /// </summary>
@@ -31,13 +33,15 @@ namespace YARG.Menu.Downloads
 
         private static bool _installed;
         private static bool _menuOpen;
+        private static bool _restored;
+        private static bool _saving;
         private static bool _warnedNoGenerator;
 
         private static bool _libraryChanged;
         private static bool _newSongs;
         private static bool _rescanWaiting;
 
-        /// <summary>Hooks the queues up (once).</summary>
+        /// <summary>Hooks the queues up (once, when the game has loaded) and puts back what was waiting.</summary>
         public static void Install()
         {
             if (_installed) return;
@@ -49,33 +53,78 @@ namespace YARG.Menu.Downloads
             ChartSupplementQueue.Finished += OnSupplementFinished;
 
             // Whatever the queue is running must not go on without the game
+            Application.quitting += ChartQueueStore.SaveAndClose;
             Application.quitting += ChartProcesses.KillAll;
+
+            RestoreQueue();
         }
+
+        #region Over a restart
+
+        private static void RestoreQueue()
+        {
+            _restored = true;
+            ApplyBackgroundSetting();
+            int count = 0;
+            try
+            {
+                count = ChartQueueStore.Load(Path.Combine(PathHelper.PersistentDataPath, "chart_downloads", "queue.json"),
+                    name => Array.Find(ChartDownloadMenu.Sources, source => source.Name == name));
+            }
+            catch (Exception ex)
+            {
+                YargLogger.LogException(ex, "Could not put the saved download queue back");
+            }
+
+            ChartDownloadQueue.JobChanged += OnDownloadChanged;
+            ChartSupplementQueue.JobChanged += OnSupplementChanged;
+
+            if (count > 0)
+            {
+                ToastManager.ToastInformation(Localize.KeyFormat(KEY + "RestoredToast", count));
+            }
+        }
+
+        private static void OnDownloadChanged(ChartDownloadJob job) => SaveQueue().Forget();
+        private static void OnSupplementChanged(SupplementJob job) => SaveQueue().Forget();
+
+        /// <summary>Once at the end of the frame, when a finished download has queued the run that follows it.</summary>
+        private static async UniTaskVoid SaveQueue()
+        {
+            if (_saving) return;
+            _saving = true;
+            await UniTask.Yield(PlayerLoopTiming.LastPostLateUpdate);
+            _saving = false;
+            ChartQueueStore.Save();
+        }
+
+        #endregion
 
         /// <summary>Downloads and supplement runs that wait or run.</summary>
         public static int PendingCount => ChartDownloadQueue.PendingCount + ChartSupplementQueue.PendingCount;
 
-        #region Run in Background
+        #region Run While You Play
 
         /// <summary>The downloads menu was opened or left.</summary>
         public static void SetMenuOpen(bool open)
         {
             if (_menuOpen == open) return;
             _menuOpen = open;
+            if (open) _restored = false;
 
             ApplyBackgroundSetting();
             if (!open) RescanWhenIdle().Forget();
         }
 
         /// <summary>
-        /// The one rule: the queue works while the downloads menu is open, or anywhere when "Run in Background" is on.
-        /// Call it whenever either changes.
+        /// The one rule: the queue works while the downloads menu is open, or anywhere when "Run While You Play" is on,
+        /// except after a restart: then it waits for the menu to be opened once. Call it whenever either changes.
         /// </summary>
         public static void ApplyBackgroundSetting()
         {
             // No settings yet: they are being loaded (and there is nothing queued)
-            bool paused = !_menuOpen && SettingsManager.Settings is { } settings &&
-                !settings.DownloadInBackground.Value;
+            bool paused = !_menuOpen && (_restored || SettingsManager.Settings is { } settings &&
+                !settings.DownloadInBackground.Value);
             if (paused == ChartDownloadQueue.Paused) return;
 
             int left = PendingCount;

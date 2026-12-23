@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Newtonsoft.Json;
 using YARG.Core.IO;
 using YARG.Core.Logging;
 
@@ -23,6 +24,7 @@ namespace YARG.Downloads
             /// <summary>Number of songs (.mogg files) in the package; more than one is a pack.</summary>
             public readonly int Songs;
 
+            [JsonConstructor]
             public EncryptedCon(string path, int songs)
             {
                 Path = path;
