@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa11d309b73e4f5f8520e0872a967917, type: 3}
+  m_Name: ScoringStyle
+  m_EditorClassIdentifier: 
+  Medium: {fileID: 11400000, guid: 69b34e9e884c55947b52d9bbbd4258d7, type: 2}
+  SemiBold: {fileID: 11400000, guid: 65a8a6500dc773741bd815e54cd7c1ec, type: 2}
+  Bold: {fileID: 11400000, guid: 19b7115073766a24aa48ceca884dcbf5, type: 2}
+  BoldItalic: {fileID: 11400000, guid: d1c92f67a2ce4c34f84e57b895cc3c3b, type: 2}
+  PanelNormal: {fileID: 21300000, guid: 65d82e5bd9ef42bca5e01ec17f97ea11, type: 3}
+  PanelFull: {fileID: 21300000, guid: 3fa23181b2d64b70854cfcd4d0f60939, type: 3}
+  PanelStarPower: {fileID: 21300000, guid: b28c51c2480a4dfdaaff239241b745f5, type: 3}
+  PanelBar: {fileID: 21300000, guid: bec6345e3d17471e9baba01df3e92284, type: 3}
+  Rounded: {fileID: 21300000, guid: 718009407cc14d2ca0586e1c22504552, type: 3}
+  RoundedLeft: {fileID: 21300000, guid: 191f5e64f06d490fb87a4e6d63e8312c, type: 3}

@@ -4,9 +4,11 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using YARG.Core.Game;
+using YARG.Gameplay.Scoring;
 using YARG.Helpers.Extensions;
 using YARG.Helpers.UI;
 using YARG.Localization;
+using YARG.Menu.QolKit;
 using YARG.Player;
 
 namespace YARG.Gameplay.HUD
@@ -37,6 +39,9 @@ namespace YARG.Gameplay.HUD
         private bool                             _hudShowing = true;
         private TextMeshProUGUI[] _textCache;
 
+        private ComboPanel  _comboPanel;
+        private CanvasGroup _comboPanelGroup;
+
         public void Initialize(EnginePreset enginePreset)
         {
             _textCache = MultiplierTextHelper.CreateMultiplierTextCache(EnginePreset.DEFAULT_MAX_MULTIPLIER, _multiplierText, GameManager.Players.Count > 1);
@@ -62,6 +67,40 @@ namespace YARG.Gameplay.HUD
             _starPowerFill.fillAmount = 0f;
         }
 
+        /// <summary>
+        /// Combo scoring: its panel takes the place of the round multiplier badge. The panel's bar shows what filled
+        /// the badge, how much of the phrase was sung.
+        /// </summary>
+        public void UseComboScoring()
+        {
+            // Left edge and width of the Star Power bar, once it is where the badge was
+            const float CENTER_X = -46.5f;
+            const float WIDTH = 364f;
+
+            var badge = _comboMeterFill.transform.parent;
+            badge.gameObject.SetActive(false);
+
+            var group = QolLayout.Rect("Combo Scoring", badge.parent);
+            group.SetAsFirstSibling();
+            _comboPanelGroup = group.gameObject.AddComponent<CanvasGroup>();
+
+            // From top to bottom: the Star Power bar, the panel, the phrase results
+            var starPower = (RectTransform) _starPowerFill.transform.parent;
+            starPower.SetParent(group, false);
+            starPower.anchoredPosition = new Vector2(CENTER_X, 29.5f);
+
+            _comboPanel = ComboPanel.Create(group, "Gameplay.Scoring.PhrasesInARow");
+            var panel = (RectTransform) _comboPanel.transform;
+            panel.localScale = Vector3.one * (WIDTH / ComboPanel.WIDTH);
+            panel.anchoredPosition = new Vector2(CENTER_X, -12.5f);
+
+            // Centered under the panel, which also keeps them clear of the song's title to the left
+            var notifications = (RectTransform) _textNotifications.transform.parent;
+            notifications.pivot = new Vector2(0.5f, 0.5f);
+            notifications.anchoredPosition = new Vector2(WIDTH / 2f, -62f);
+            _textNotifications.GetComponent<TextMeshProUGUI>().alignment = TextAlignmentOptions.Center;
+        }
+
         private void Update()
         {
             // Update combo meter
@@ -76,6 +115,12 @@ namespace YARG.Gameplay.HUD
                     _comboMeterFillTarget, Time.deltaTime * 12f);
             }
 
+            // The player's name is shown in the same place at the start of a song
+            if (_comboPanel != null)
+            {
+                _comboPanelGroup.alpha = 1f - _playerNameDisplay.Alpha;
+            }
+
             // Update pulse
             if (_shouldPulse)
             {
@@ -88,17 +133,31 @@ namespace YARG.Gameplay.HUD
             }
         }
 
+        /// <param name="combo">Phrases sung in full in a row.</param>
+        /// <param name="isFlawless">Every phrase was sung in full so far.</param>
+        public void UpdateInfo(ComboScorer scorer, int combo, bool isFlawless, float phrasePercent,
+            float starPowerPercent, bool isStarPowerActive)
+        {
+            _comboPanel.Show(scorer, combo, isFlawless, isStarPowerActive, _comboMeterFill.fillAmount);
+            UpdateBars(phrasePercent, starPowerPercent, isStarPowerActive);
+        }
+
         public void UpdateInfo(float phrasePercent, int multiplier,
             float starPowerPercent, bool isStarPowerActive)
         {
-            _comboMeterFillTarget = phrasePercent;
-
             _multiplierText.enabled = false;
             if (multiplier > 1)
             {
                 _multiplierText = _textCache[multiplier - 2];
                 _multiplierText.enabled = true;
             }
+
+            UpdateBars(phrasePercent, starPowerPercent, isStarPowerActive);
+        }
+
+        private void UpdateBars(float phrasePercent, float starPowerPercent, bool isStarPowerActive)
+        {
+            _comboMeterFillTarget = phrasePercent;
 
             _starPowerFill.fillAmount = starPowerPercent;
             _starPowerPulse.fillAmount = starPowerPercent;

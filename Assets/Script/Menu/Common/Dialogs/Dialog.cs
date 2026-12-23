@@ -22,6 +22,8 @@ namespace YARG.Menu.Dialogs
         [field: SerializeField]
         public TextMeshProUGUI Title { get; private set; }
 
+        protected NavigationGroup NavigationGroup => _navigationGroup;
+
         private void OnEnable()
         {
             Navigator.Instance.PushScheme(GetNavigationScheme());

@@ -4,6 +4,7 @@ using UnityEngine;
 using YARG.Core.Chart;
 using YARG.Gameplay.Player;
 using YARG.Themes;
+using YARG.Themes.NoteSkins;
 
 namespace YARG.Gameplay.Visuals
 {
@@ -21,7 +22,8 @@ namespace YARG.Gameplay.Visuals
         void OnRewind();
     }
 
-    public abstract class NoteElement<TNote, TPlayer> : TrackElement<TPlayer>, IThemeNoteCreator, INoteElement
+    public abstract class NoteElement<TNote, TPlayer> : TrackElement<TPlayer>, IThemeNoteCreator, INoteElement,
+        INoteSkinTarget
         where TNote : Note<TNote>
         where TPlayer : TrackPlayer
     {
@@ -40,6 +42,15 @@ namespace YARG.Gameplay.Visuals
         protected NoteGroup[] StarPowerNoteGroups;
 
         protected NoteGroup NoteGroup;
+
+        // QoL note skins. The skin itself is only needed while the prefab is built (SetThemeModels), so it isn't
+        // serialized; the sustain colours are, so pooled copies keep them. Indexed by colour-profile fret index,
+        // alpha 0 = not overridden.
+        [HideInInspector]
+        [SerializeField]
+        protected Color[] SkinSustainColors;
+        private NoteSkin _buildSkin;
+        private VisualStyle _buildStyle;
 
         public override double ElementTime => NoteRef.Time;
 
@@ -168,15 +179,38 @@ namespace YARG.Gameplay.Visuals
             StarPowerNoteGroups = new NoteGroup[len];
         }
 
+        public void SetNoteSkin(NoteSkin noteSkin, VisualStyle style)
+        {
+            _buildSkin = noteSkin;
+            _buildStyle = style;
+            SkinSustainColors = noteSkin?.GetSustainColors(style);
+        }
+
+        /// <summary>The note skin's sustain colour for a colour-profile fret index, if it sets one.</summary>
+        protected bool TryGetSkinSustainColor(int slot, out Color color)
+        {
+            if (SkinSustainColors != null && slot >= 0 && slot < SkinSustainColors.Length &&
+                SkinSustainColors[slot].a > 0f)
+            {
+                color = SkinSustainColors[slot];
+                return true;
+            }
+
+            color = default;
+            return false;
+        }
+
         protected void AssignNoteGroup(ThemeDict models, ThemeDict starPowerModels,
             int index, ThemeNoteType noteType)
         {
-            var normalNote = NoteGroup.CreateNoteGroupFromTheme(transform, models[noteType]);
+            var skinGem = _buildSkin?.GetGem(_buildStyle, noteType);
+
+            var normalNote = NoteGroup.CreateNoteGroupFromTheme(transform, models[noteType], skinGem);
             NoteGroups[index] = normalNote;
 
             if (starPowerModels.TryGetValue(noteType, out var starPowerModel))
             {
-                StarPowerNoteGroups[index] = NoteGroup.CreateNoteGroupFromTheme(transform, starPowerModel);
+                StarPowerNoteGroups[index] = NoteGroup.CreateNoteGroupFromTheme(transform, starPowerModel, skinGem);
             }
             else
             {

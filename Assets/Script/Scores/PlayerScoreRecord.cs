@@ -34,6 +34,8 @@ namespace YARG.Scores
         public bool IsFc        { get; set; }
         public bool IsReplay    { get; set; }
 
+        public ScoringSystem ScoringSystem { get; set; }
+
         /// <remarks>
         /// This property was added afterwards, so it is nullable.
         /// Use <see cref="GetPercent"/> to get the actual percent value.

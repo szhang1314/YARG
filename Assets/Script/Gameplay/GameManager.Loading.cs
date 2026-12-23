@@ -19,6 +19,7 @@ using YARG.Playback;
 using YARG.Player;
 using YARG.Scores;
 using YARG.Settings;
+using YARG.Skins;
 using YARG.Song;
 
 namespace YARG.Gameplay
@@ -198,10 +199,13 @@ namespace YARG.Gameplay
                 GlobalVariables.State.SongSpeed,
                 Song.SongOffsetSeconds);
 
+            // Chart skin (song-folder highway image / yarg_skin.json); CreatePlayers applies it to each player
+            ChartSkin.Begin(Song);
+
             // Spawn players
             CreatePlayers();
             YargLogger.LogFormatDebug("Calculating star cutoffs for {0} players", _players.Count);
-            EngineManager.StarScoreThresholds = EngineManager.GetStarScoreCutoffs(_players.ConvertAll(p => p.BaseEngine.StarScoreThresholds));
+            EngineManager.StarScoreThresholds = EngineManager.GetStarScoreCutoffs(_players.ConvertAll(p => p.StarScoreThresholds));
             YargLogger.LogFormatDebug("Star score thresholds: {0}", string.Join(", ", EngineManager.StarScoreThresholds));
 
 
@@ -434,6 +438,9 @@ namespace YARG.Gameplay
                         // would've already set its own presets at this point
                         player.RefreshPresets();
                     }
+
+                    // Chart skins replace the player's presets for this song only (reverted in OnDestroy)
+                    ChartSkin.Current?.ApplyTo(player);
 
                     var lastHighScore = ScoreContainer.GetHighScore(Song.Hash, player.Profile.Id, player.Profile.CurrentInstrument, false)?.Score;
                     YargLogger.LogFormatInfo("Current high score for player {0} on {1}: {2}",

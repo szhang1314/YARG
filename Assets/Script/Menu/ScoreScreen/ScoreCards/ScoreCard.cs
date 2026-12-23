@@ -9,6 +9,7 @@ using YARG.Core.Engine;
 using YARG.Core.Extensions;
 using YARG.Core.Game;
 using YARG.Gameplay.HUD;
+using YARG.Gameplay.Scoring;
 using YARG.Localization;
 using YARG.Menu.MusicLibrary;
 using YARG.Player;
@@ -117,20 +118,28 @@ namespace YARG.Menu.ScoreScreen
         protected bool IsHighScore;
         protected T Stats;
         protected float AverageMultiplier;
+        protected ComboScorer Scorer;
+
+        private ComboStatsView _comboStats;
 
         public YargPlayer Player { get; private set; }
+
+        public virtual bool HasAdvancedStats => true;
 
         private void Awake()
         {
             _colorizer = GetComponent<ScoreCardColorizer>();
         }
 
-        public void Initialize(bool isHighScore, YargPlayer player, T stats, float averageMultiplier)
+        /// <param name="scorer"><c>null</c> when the song was played with YARG's own scoring.</param>
+        public void Initialize(bool isHighScore, YargPlayer player, T stats, float averageMultiplier,
+            ComboScorer scorer)
         {
             IsHighScore = isHighScore;
             Player = player;
             Stats = stats;
             AverageMultiplier = averageMultiplier;
+            Scorer = scorer;
         }
 
         public virtual void SetCardContents()
@@ -208,7 +217,10 @@ namespace YARG.Menu.ScoreScreen
             _starPowerActivations.text = ColorizePrimary(Stats.StarPowerActivationCount);
             string timeInStarPower = TimeSpan.FromSeconds(Stats.TimeInStarPower).ToString(@"m\:ss");
             _timeInStarPower.text = ColorizePrimary(timeInStarPower);
-            BuildOffsetHistogram();
+            if (Scorer == null)
+            {
+                BuildOffsetHistogram();
+            }
 
             // Set engine preset tag
             var enginePresetId = Player.EnginePreset.Id;
@@ -260,6 +272,35 @@ namespace YARG.Menu.ScoreScreen
             _modifiersUsedTag.gameObject.SetActive(nonEngineModifiersUsed);
             _modifiersUsedContainer.gameObject.SetActive(anyModifiersUsed);
             _modifiersUsedSeparator.gameObject.SetActive(anyModifiersUsed);
+
+            if (Scorer != null)
+            {
+                ShowComboScoring();
+            }
+        }
+
+        /// <summary>
+        /// Combo scoring has its own points, percentage and stars, and its own rows in place of all but the modifiers.
+        /// </summary>
+        private void ShowComboScoring()
+        {
+            int percent = ComboScorer.PercentTenths(Scorer.Percent);
+            _accuracyPercent.text = $"{percent / 10}.{percent % 10}%";
+            _accuracyPercent.fontSize = 88f;
+
+            _score.text = Scorer.Score.ToString("N0");
+            _starView.SetStars((int) Scorer.Stars);
+
+            foreach (Transform child in _basicStatsRect)
+            {
+                if (child != _modifiersUsedContainer.transform && child != _modifiersUsedSeparator.transform)
+                {
+                    child.gameObject.SetActive(false);
+                }
+            }
+
+            bool isBand = GlobalVariables.State.ScoreScreenStats?.PlayerScores.Length > 1;
+            _comboStats = ComboStatsView.Create(_basicStatsRect, Scorer, Stats, isBand);
         }
 
         private void BuildOffsetHistogram()
@@ -611,6 +652,20 @@ namespace YARG.Menu.ScoreScreen
 
         public virtual void SetAdvancedStatsShown(bool showAdvanced)
         {
+            if (_comboStats != null)
+            {
+                _comboStats.SetAdvancedShown(showAdvanced);
+                Canvas.ForceUpdateCanvases();
+                ScrollStatsToTop();
+                if (showAdvanced)
+                {
+                    // They come after the others, out of sight
+                    ScrollStats(-_comboStats.GetAdvancedTop());
+                }
+
+                return;
+            }
+
             _advancedStatsRect.gameObject.SetActive(showAdvanced);
             _basicStatsRect.gameObject.SetActive(!showAdvanced);
             ScrollStatsToTop();
@@ -620,6 +675,7 @@ namespace YARG.Menu.ScoreScreen
     public interface IScoreCard<out T> where T : BaseStats
     {
         YargPlayer Player { get; }
+        bool HasAdvancedStats { get; }
         void ScrollStats(float delta);
         void SetCardContents();
         void SetAdvancedStatsShown(bool showAdvanced);

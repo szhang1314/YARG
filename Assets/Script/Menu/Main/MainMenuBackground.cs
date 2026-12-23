@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using YARG.Skins;
 
 namespace YARG.Menu.Main
 {
@@ -9,6 +10,16 @@ namespace YARG.Menu.Main
         private Transform _cameraContainer;
         [SerializeField]
         private Camera _camera;
+
+        private void Awake()
+        {
+            // Menu skin background (main menu, music library, settings). Not on the score screen, whose
+            // world-space UI would be covered by an overlay.
+            if (gameObject.scene.buildIndex == (int) SceneIndex.Menu)
+            {
+                gameObject.AddComponent<MenuSkinBackground>();
+            }
+        }
 
         private void Start()
         {

@@ -25,6 +25,9 @@ namespace YARG.Gameplay.HUD
 
         private CanvasGroup _canvasGroup;
 
+        /// <summary>1 while the name is shown, 0 when it is gone.</summary>
+        public float Alpha => _canvasGroup != null ? _canvasGroup.alpha : 0f;
+
         public float DisplayTime = 3.0f;
         public float FadeDuration = 0.5f;
 

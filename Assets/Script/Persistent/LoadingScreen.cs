@@ -7,6 +7,7 @@ using YARG.Core.Logging;
 using YARG.Helpers;
 using YARG.Integration;
 using YARG.Localization;
+using YARG.Menu.Downloads;
 using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
 using YARG.Player;
@@ -103,6 +104,16 @@ namespace YARG
 
             // Fast scan (cache read) on startup
             await SongContainer.RunRefresh(true, context);
+
+            // Downloads and supplement runs that were still waiting when the game was closed
+            try
+            {
+                ChartQueueSession.Install();
+            }
+            catch (Exception ex)
+            {
+                YargLogger.LogException(ex);
+            }
         }
 
         private void Quit()

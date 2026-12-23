@@ -2,6 +2,7 @@
 using UnityEngine;
 using YARG.Core.Logging;
 using YARG.Gameplay.Visuals;
+using YARG.Themes.NoteSkins;
 
 namespace YARG.Themes
 {
@@ -29,8 +30,15 @@ namespace YARG.Themes
             _defaultTheme = _themeContainers[ThemePreset.Default];
         }
 
-        public GameObject CreateNotePrefabFromTheme(ThemePreset preset, VisualStyle style, GameObject noModelPrefab)
+        public GameObject CreateNotePrefabFromTheme(ThemePreset preset, VisualStyle style, GameObject noModelPrefab,
+            NoteSkin noteSkin = null)
         {
+            // A note skin with no images for this style changes nothing, so share the theme's prefab
+            if (noteSkin != null && !noteSkin.HasAnyGem(style))
+            {
+                noteSkin = null;
+            }
+
             // Get the theme container
             var container = GetThemeContainer(preset, style);
             if (container is null)
@@ -38,7 +46,7 @@ namespace YARG.Themes
                 return null;
             }
 
-            var prefabKey = (style, NOTE_PREFAB_NAME);
+            var prefabKey = (style, GetNotePrefabName(noteSkin));
 
             // Try to get and return a cached version, otherwise we'll have to create it
             var cached = container.PrefabCache.GetValueOrDefault(prefabKey);
@@ -82,13 +90,45 @@ namespace YARG.Themes
                 }
             }
 
-            // Set the models
+            // Set the models. The note skin goes first: its images are added next to the models per gem type.
+            (prefabCreator as INoteSkinTarget)?.SetNoteSkin(noteSkin, style);
             prefabCreator.SetThemeModels(regular, starPower);
 
             // Disable and return
             gameObject.SetActive(false);
             container.PrefabCache[prefabKey] = gameObject;
             return gameObject;
+        }
+
+        private static string GetNotePrefabName(NoteSkin noteSkin)
+        {
+            return noteSkin == null ? NOTE_PREFAB_NAME : NOTE_PREFAB_NAME + "|skin:" + noteSkin.CacheKey;
+        }
+
+        /// <summary>
+        /// Destroys the cached note prefabs built with a note skin (before the skin is reloaded).
+        /// </summary>
+        public void RemoveCachedNotePrefabs(NoteSkin noteSkin)
+        {
+            var name = GetNotePrefabName(noteSkin);
+            var keys = new List<(VisualStyle, string)>();
+
+            foreach (var container in _themeContainers.Values)
+            {
+                keys.Clear();
+                foreach (var key in container.PrefabCache.Keys)
+                {
+                    if (key.Name == name) keys.Add(key);
+                }
+
+                foreach (var key in keys)
+                {
+                    if (container.PrefabCache.Remove(key, out var prefab) && prefab != null)
+                    {
+                        Destroy(prefab);
+                    }
+                }
+            }
         }
 
         public GameObject CreateFretPrefabFromTheme(ThemePreset preset, VisualStyle style,

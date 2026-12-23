@@ -17,6 +17,7 @@ using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
 using YARG.Player;
 using YARG.Playlists;
+using YARG.Profiles;
 using YARG.Scores;
 using YARG.Settings;
 using YARG.Song;
@@ -162,6 +163,13 @@ namespace YARG.Menu.MusicLibrary
 
             SetRefreshIfNeeded();
 
+            // QoL Profile control: a pick, a play or a profile change since the list was built
+            ProfilePicks.Disarm();
+            if (_reloadState == MusicLibraryReloadState.None && ProfileViewIsStale())
+            {
+                _reloadState = MusicLibraryReloadState.Partial;
+            }
+
             StemSettings.ApplySettings = SettingsManager.Settings.ApplyVolumesInMusicLibrary.Value;
             _previewDelay = 0;
             if (_reloadState == MusicLibraryReloadState.Full)
@@ -213,12 +221,7 @@ namespace YARG.Menu.MusicLibrary
             _reloadState = MusicLibraryReloadState.None;
 
             // Set proper text
-            _subHeader.text = LibraryMode switch
-            {
-                MusicLibraryMode.QuickPlay => Localize.Key("Menu.Main.Options.Quickplay"),
-                MusicLibraryMode.Practice  => Localize.Key("Menu.Main.Options.Practice"),
-                _                          => throw new Exception("Unreachable.")
-            };
+            UpdateSubHeader();
 
             // Set IsPractice as well
             GlobalVariables.State.IsPractice = LibraryMode == MusicLibraryMode.Practice;
@@ -354,6 +357,8 @@ namespace YARG.Menu.MusicLibrary
                 new NavigationScheme.Entry(MenuAction.Blue, "Menu.MusicLibrary.Filters", OpenFilters),
                 new NavigationScheme.Entry(MenuAction.Orange, "Menu.MusicLibrary.MoreOptions",
                     OnOrangeHit, OnOrangeRelease),
+                new NavigationScheme.Entry(MenuAction.Select, "Menu.MusicLibrary.ProfileControl.Open",
+                    OpenProfileOverlay),
             }, false));
 
         }
@@ -461,7 +466,8 @@ namespace YARG.Menu.MusicLibrary
                 _primaryHeaderIndex += 1;
 
                 if (SettingsManager.Settings.LibrarySort < SortAttribute.Instrument &&
-                    SettingsManager.Settings.ShowRecommendedSongs.Value)
+                    SettingsManager.Settings.ShowRecommendedSongs.Value &&
+                    LibraryProfileView.Who == null)
                 {
                     if (_recommendedSongs != null)
                     {
@@ -568,7 +574,7 @@ namespace YARG.Menu.MusicLibrary
 
                     if (includeSongs)
                     {
-                        var songView = new SongViewType(this, song);
+                        var songView = new SongViewType(this, song, "library", GetRecommendationReason(song));
                         list.Add(songView);
                         starAmount = songView.GetStarAmount();
                     }
@@ -725,6 +731,8 @@ namespace YARG.Menu.MusicLibrary
                 _needsNavigationSchemeRefresh = false;
                 SetNavigationScheme(true);
             }
+
+            UpdateProfileViewForNewData();
         }
 
         private async void StartPreview(double delay, CancellationTokenSource canceller)

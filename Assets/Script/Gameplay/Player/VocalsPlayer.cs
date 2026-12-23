@@ -18,7 +18,7 @@ using YARG.Settings;
 
 namespace YARG.Gameplay.Player
 {
-    public class VocalsPlayer : BasePlayer
+    public partial class VocalsPlayer : BasePlayer
     {
         public VocalsEngineParameters EngineParams { get; private set; }
         public VocalsEngine           Engine       { get; private set; }
@@ -130,6 +130,11 @@ namespace YARG.Gameplay.Player
             }
 
             Engine = CreateEngine();
+            StartScoring(NoteTrack.Notes);
+            if (Scorer != null)
+            {
+                _hud.UseComboScoring();
+            }
 
             if (GameManager.IsPractice)
             {
@@ -318,16 +323,22 @@ namespace YARG.Gameplay.Player
                 fill /= (float) EngineParams.PhraseHitPercent;
             }
 
+            var engineStats = Engine.EngineStats;
+            float starPower = (float) Engine.GetStarPowerBarAmount();
+            if (Scorer != null)
+            {
+                _hud.UpdateInfo(Scorer, Combo, IsFc, fill, starPower, engineStats.IsStarPowerActive);
+                return;
+            }
+
             // In multiplayer, don't double the score multiplier in the strikeline element
             // Otherwise, it looks like the band multiplier applies on top of the score multiplier
-            var engineStats = Engine.EngineStats;
             int displayMultiplier = GameManager.TotalPlayers > 1 && engineStats.IsStarPowerActive
                 ? engineStats.ScoreMultiplier / 2
                 : engineStats.ScoreMultiplier;
 
             // Update HUD
-            _hud.UpdateInfo(fill, displayMultiplier,
-                (float) Engine.GetStarPowerBarAmount(), Engine.EngineStats.IsStarPowerActive);
+            _hud.UpdateInfo(fill, displayMultiplier, starPower, engineStats.IsStarPowerActive);
         }
 
         protected override void OnStarPowerReady()
@@ -346,7 +357,8 @@ namespace YARG.Gameplay.Player
             var isStarPowerActive = Engine.EngineStats.IsStarPowerActive;
             _previousStarPowerPercent = Engine.GetStarPowerBarAmount();
 
-            var isMaxMultiplier = Engine.EngineStats.ScoreMultiplier == (isStarPowerActive ? 8 : 4);
+            var isMaxMultiplier = Scorer?.IsMultiplierFull ??
+                Engine.EngineStats.ScoreMultiplier == (isStarPowerActive ? 8 : 4);
 
             if (!_hotStartChecked && isMaxMultiplier && IsFc)
             {
@@ -419,6 +431,7 @@ namespace YARG.Gameplay.Player
                 {
                     _needleVisualContainer.SetActive(false);
                     _hittingParticleGroup.Stop();
+                    HidePitchReadout();
                 }
             }
             else
@@ -505,6 +518,9 @@ namespace YARG.Gameplay.Player
                     _needleTransform.rotation = Quaternion.Lerp(_needleTransform.rotation,
                         Quaternion.Euler(0f, 90f, 0f), Time.deltaTime * NEEDLE_ROT_LERP);
                 }
+
+                // QoL: "F#4" beside the needle
+                UpdatePitchReadout(_lastTargetNote, lastNotePitch, Engine.PitchSang);
             }
         }
 
@@ -596,6 +612,7 @@ namespace YARG.Gameplay.Player
             _phraseIndex = -1;
 
             Engine = CreateEngine();
+            StartScoring(NoteTrack.Notes);
             Engine.SetSpeed(GameManager.SongSpeed >= 1 ? GameManager.SongSpeed : 1);
             ResetPracticeSection();
         }

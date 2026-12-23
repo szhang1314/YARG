@@ -22,6 +22,15 @@ namespace YARG.Player
         /// </summary>
         public bool SittingOut;
 
+        /// <summary>
+        /// Remote Play: how far (seconds, at 1x speed) this player's engine runs behind the song.
+        /// Unlike input calibration it does not move input timestamps, so a press stamped with
+        /// the moment it happened on a phone, but delivered over Wi-Fi up to this late, is still
+        /// in the engine's future when it arrives and is judged at its true time. Not saved;
+        /// set by <see cref="YARG.Integration.RemotePlay.RemotePlayController"/> between songs.
+        /// </summary>
+        public double RemoteEngineLag;
+
         public bool InputsEnabled { get; private set; }
         public ProfileBindings Bindings { get; private set; }
 
@@ -127,6 +136,37 @@ namespace YARG.Player
                 RockMeterPreset.Normal;
             Profile.RockMeterPreset = RockMeterPreset.Id;
 
+            // Presets now come straight from the profile again
+            _presetsBeforeOverride = null;
+        }
+
+        /// <summary>The player's own presets while a chart skin overrides them (null when none does).</summary>
+        private (ColorProfile Color, CameraPreset Camera, HighwayPreset Highway)? _presetsBeforeOverride;
+
+        /// <summary>
+        /// Temporarily replaces presets for one song (chart skins). Null arguments keep the current preset.
+        /// Only these in-memory presets change; the profile's saved preset ids do not.
+        /// </summary>
+        public void OverridePresets(ColorProfile colorProfile, CameraPreset cameraPreset, HighwayPreset highwayPreset)
+        {
+            _presetsBeforeOverride ??= (ColorProfile, CameraPreset, HighwayPreset);
+            ColorProfile = colorProfile ?? ColorProfile;
+            CameraPreset = cameraPreset ?? CameraPreset;
+            HighwayPreset = highwayPreset ?? HighwayPreset;
+        }
+
+        /// <summary>Restores the presets <see cref="OverridePresets"/> replaced.</summary>
+        public void ClearPresetOverrides()
+        {
+            if (_presetsBeforeOverride is not { } saved)
+            {
+                return;
+            }
+
+            ColorProfile = saved.Color;
+            CameraPreset = saved.Camera;
+            HighwayPreset = saved.Highway;
+            _presetsBeforeOverride = null;
         }
 
         public void EnableInputs()

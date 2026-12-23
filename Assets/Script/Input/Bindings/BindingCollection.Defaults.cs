@@ -24,6 +24,8 @@ namespace YARG.Input
                 ProGuitar guitar => SetDefaultBindings(guitar),
                 ProKeyboard keyboard => SetDefaultBindings(keyboard),
 
+                Devices.RemoteController remote => SetDefaultBindings(remote),
+
                 // Turntable turntable => SetDefaultBindings(turntable),
 
                 _ => false

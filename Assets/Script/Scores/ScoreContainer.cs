@@ -38,6 +38,7 @@ namespace YARG.Scores
         private static Instrument _currentInstrument = Instrument.Band;
         private static Guid       _currentPlayerId;
         private static bool       _scoresWereFetched;
+        private static bool       _bandScoresWereFetched;
 
         private static bool HighestDifficultyOnly
             => SettingsManager.Settings.HighScoreHistory.Value is
@@ -50,6 +51,12 @@ namespace YARG.Scores
                 HighScoreHistoryMode.HighestScoreDifficulty;
 
         private static bool AllowScoresWithBots => SettingsManager.Settings.SaveScoresWithBots.Value;
+
+        /// <summary>
+        /// The scoring that songs are played with and that high scores are shown of.
+        /// </summary>
+        public static ScoringSystem ActiveScoringSystem
+            => SettingsManager.Settings.ComboScoring.Value ? ScoringSystem.Combo : ScoringSystem.Yarg;
 
         public static void Init()
         {
@@ -65,7 +72,6 @@ namespace YARG.Scores
                 Directory.CreateDirectory(ScoreReplayDirectory);
 
                 _db = new ScoreDatabase(_scoreDatabaseFile);
-                FetchBandHighScores();
             }
             catch (Exception e)
             {
@@ -80,11 +86,18 @@ namespace YARG.Scores
 
         private static void FetchBandHighScores()
         {
+            if (_bandScoresWereFetched)
+            {
+                return;
+            }
+
+            _bandScoresWereFetched = true;
+
             try
             {
                 BandHighScores.Clear();
 
-                var highScores = _db.QueryBandHighScores();
+                var highScores = _db.QueryBandHighScores(ActiveScoringSystem);
                 foreach (var record in highScores)
                 {
                     BandHighScores.Add(HashWrapper.Create(record.SongChecksum), record);
@@ -171,15 +184,15 @@ namespace YARG.Scores
 
         private static void UpdateBandHighScore(HashWrapper songChecksum)
         {
-            BandHighScores[songChecksum] = _db.QueryBandSongHighScore(songChecksum);
+            BandHighScores[songChecksum] = _db.QueryBandSongHighScore(songChecksum, ActiveScoringSystem);
         }
 
         private static void UpdatePlayerHighScores(HashWrapper songChecksum, PlayerScoreRecord newScore)
         {
             PlayerHighScores[songChecksum] = _db.QueryPlayerSongHighScore(
-                songChecksum, newScore.PlayerId, newScore.Instrument, HighestDifficultyOnly);
+                songChecksum, newScore.PlayerId, newScore.Instrument, HighestDifficultyOnly, ActiveScoringSystem);
             PlayerHighPercentages[songChecksum] = _db.QueryPlayerSongHighestPercentage(
-                songChecksum, newScore.PlayerId, newScore.Instrument, HighestDifficultyOnly);
+                songChecksum, newScore.PlayerId, newScore.Instrument, HighestDifficultyOnly, ActiveScoringSystem);
         }
 
         public static void RecordPlayerInfo(Guid id, string name)
@@ -256,6 +269,7 @@ namespace YARG.Scores
 
         public static GameRecord GetBandHighScore(HashWrapper songChecksum)
         {
+            FetchBandHighScores();
             return BandHighScores.GetValueOrDefault(songChecksum);
         }
 
@@ -270,7 +284,8 @@ namespace YARG.Scores
         {
             try
             {
-                return _db.QueryPlayerSongHighScore(songChecksum, playerId, instrument, HighestDifficultyOnly);
+                return _db.QueryPlayerSongHighScore(
+                    songChecksum, playerId, instrument, HighestDifficultyOnly, ActiveScoringSystem);
             }
             catch (Exception e)
             {
@@ -309,7 +324,8 @@ namespace YARG.Scores
         {
             try
             {
-                return _db.QueryPlayerSongHighestPercentage(songChecksum, playerId, instrument, HighestDifficultyOnly);
+                return _db.QueryPlayerSongHighestPercentage(
+                    songChecksum, playerId, instrument, HighestDifficultyOnly, ActiveScoringSystem);
             }
             catch (Exception e)
             {
@@ -333,7 +349,8 @@ namespace YARG.Scores
 
                 var checksums = _db.QuerySongChecksums();
 
-                var highScores = _db.QueryPlayerHighScores(playerId, instrument, HighestDifficultyOnly);
+                var highScores = _db.QueryPlayerHighScores(
+                    playerId, instrument, HighestDifficultyOnly, ActiveScoringSystem);
                 foreach (var score in highScores)
                 {
                     var (_, checksum) = checksums.FirstOrDefault(x => x.RecordId == score.GameRecordId);
@@ -345,7 +362,8 @@ namespace YARG.Scores
                     PlayerHighScores.Add(HashWrapper.Create(checksum), score);
                 }
 
-                var highPercentages = _db.QueryPlayerHighestPercentages(playerId, instrument, HighestDifficultyOnly);
+                var highPercentages = _db.QueryPlayerHighestPercentages(
+                    playerId, instrument, HighestDifficultyOnly, ActiveScoringSystem);
                 foreach (var score in highPercentages)
                 {
                     var (_, checksum) = checksums.FirstOrDefault(x => x.RecordId == score.GameRecordId);
@@ -372,6 +390,7 @@ namespace YARG.Scores
             _currentPlayerId = Guid.Empty;
             _currentInstrument = Instrument.Band;
             _scoresWereFetched = false;
+            _bandScoresWereFetched = false;
         }
 
         public static List<SongEntry> GetMostPlayedSongs(int maxCount)
@@ -433,7 +452,7 @@ namespace YARG.Scores
         {
             try
             {
-                List<PlayerScoreWithChecksum> records = _db.QueryPlayerBestStars(profile, false);
+                List<PlayerScoreWithChecksum> records = _db.QueryPlayerBestStars(profile, false, ActiveScoringSystem);
                 Dictionary<HashWrapper, StarAmount> result = new Dictionary<HashWrapper, StarAmount>();
 
                 foreach (PlayerScoreWithChecksum record in records)

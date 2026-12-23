@@ -110,6 +110,26 @@ namespace YARG.Menu.Navigation
             AddNavigatable(navigatable);
         }
 
+        /// <summary>
+        /// Adds a navigatable right after <paramref name="existing"/> (or at the end if it isn't in this group),
+        /// so a button added at runtime keeps its place in the up/down order.
+        /// </summary>
+        public void InsertNavigatableAfter(NavigatableBehaviour existing, NavigatableBehaviour navigatable)
+        {
+            if (_navigatables.Contains(navigatable))
+                return;
+
+            int index = _navigatables.IndexOf(existing);
+            index = index < 0 ? _navigatables.Count : index + 1;
+
+            _navigatables.Insert(index, navigatable);
+            navigatable.NavigationGroup = this;
+            navigatable.SelectionStateChanged += OnSelectionStateChanged;
+
+            if (SelectedIndex is { } selected && selected >= index)
+                SelectedIndex = selected + 1;
+        }
+
         public void RemoveNavigatable(NavigatableBehaviour navigatable)
         {
             if (SelectedBehaviour == navigatable && SelectedBehaviour != null)

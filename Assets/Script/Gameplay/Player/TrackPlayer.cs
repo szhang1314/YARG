@@ -8,13 +8,16 @@ using YARG.Core;
 using YARG.Core.Audio;
 using YARG.Core.Chart;
 using YARG.Core.Engine;
+using YARG.Core.Engine.Guitar;
 using YARG.Core.Logging;
 using YARG.Gameplay.HUD;
+using YARG.Gameplay.Scoring;
 using YARG.Gameplay.Visuals;
 using YARG.Helpers;
 using YARG.Playback;
 using YARG.Player;
 using YARG.Settings;
+using YARG.Skins;
 using YARG.Themes;
 
 namespace YARG.Gameplay.Player
@@ -230,7 +233,11 @@ namespace YARG.Gameplay.Player
             var events = NoteTrack.TextEvents;
 
             Engine = CreateEngine();
+            StartScoring(Notes);
+
             base.ComboMeter.Initialize(player.EnginePreset, Engine.BaseParameters.MaxMultiplier, GameManager.Players.Count > 1);
+            // The combo panel takes the badge's place
+            base.ComboMeter.gameObject.SetActive(Scorer == null);
 
             Engine.OnComboIncrement += OnComboIncrement;
             Engine.OnComboReset += OnComboReset;
@@ -343,8 +350,11 @@ namespace YARG.Gameplay.Player
 
             var style = VisualStyleHelpers.GetVisualStyle(gameMode, instrument);
 
+            // QoL note skins: the profile's chosen image skin (null = the theme's notes)
+            var noteSkin = Themes.NoteSkins.NoteSkinManager.GetSkinForProfile(Player.Profile.Id);
+
             var themePrefab = ThemeManager.Instance.CreateNotePrefabFromTheme(
-                Player.ThemePreset, style, NotePool.Prefab);
+                Player.ThemePreset, style, NotePool.Prefab, noteSkin);
             NotePool.SetPrefabAndReset(themePrefab);
         }
 
@@ -353,7 +363,7 @@ namespace YARG.Gameplay.Player
 
         protected virtual void FinishInitialization()
         {
-            TrackMaterial.Initialize(Player.HighwayPreset);
+            TrackMaterial.Initialize(Player.HighwayPreset, ChartSkin.Current?.HighwayTexture);
             CameraPositioner.Initialize(Player.CameraPreset);
             FinalizeTrackEffects();
         }
@@ -427,9 +437,9 @@ namespace YARG.Gameplay.Player
 
             double currentStarPowerAmount = Engine.GetStarPowerBarAmount();
 
-            bool groove = stats.ScoreMultiplier == maxMultiplier;
+            bool groove = Scorer?.IsMultiplierFull ?? stats.ScoreMultiplier == maxMultiplier;
 
-            _currentMultiplier = stats.ScoreMultiplier;
+            _currentMultiplier = Scorer != null ? (int) Scorer.Multiplier : stats.ScoreMultiplier;
 
             TrackMaterial.SetTrackScroll(visualTime, NoteSpeed);
             TrackMaterial.GrooveMode = groove;
@@ -441,7 +451,15 @@ namespace YARG.Gameplay.Player
                 ? stats.ScoreMultiplier / 2
                 : stats.ScoreMultiplier;
 
-            ComboMeter.SetCombo(stats.ScoreMultiplier, displayMultiplier, maxMultiplier, stats.Combo, Engine.CodaHasStarted);
+            if (Scorer != null)
+            {
+                TrackView.ComboPanel.Show(Scorer, stats.Combo, IsFc, stats.IsStarPowerActive, Scorer.MultiplierFill);
+            }
+            else
+            {
+                ComboMeter.SetCombo(stats.ScoreMultiplier, displayMultiplier, maxMultiplier, stats.Combo, Engine.CodaHasStarted);
+            }
+
             StarpowerBar.SetStarpower(currentStarPowerAmount, stats.IsStarPowerActive, Engine.CodaHasStarted);
             StarpowerBar.UpdateFlash(GameManager.BeatEventHandler.Visual.StrongBeat.CurrentPercentage);
             SunburstEffects.SetSunburstEffects(groove, stats.IsStarPowerActive, _currentMultiplier);
@@ -451,7 +469,8 @@ namespace YARG.Gameplay.Player
 
             // Could be if (!_isHotStartChecked && groove), but that would make it so hot start doesn't show
             // for bass until 6x.
-            if (!_isHotStartChecked && stats.ScoreMultiplier == (!stats.IsStarPowerActive ? 4 : 8))
+            if (!_isHotStartChecked &&
+                (Scorer?.IsMultiplierFull ?? stats.ScoreMultiplier == (!stats.IsStarPowerActive ? 4 : 8)))
             {
                 _isHotStartChecked = true;
 
@@ -461,7 +480,8 @@ namespace YARG.Gameplay.Player
                 }
             }
 
-            bool currentBassGrooveState = IsBass && groove;
+            // Only YARG's own scoring gives bass a higher multiplier
+            bool currentBassGrooveState = IsBass && groove && Scorer == null;
 
             if (!_previousBassGrooveState && currentBassGrooveState)
             {
@@ -929,6 +949,7 @@ namespace YARG.Gameplay.Player
             BeatlineIndex = 0;
 
             Engine = CreateEngine();
+            StartScoring(Notes);
 
             if (GameManager.IsPractice)
             {
@@ -1003,6 +1024,20 @@ namespace YARG.Gameplay.Player
                 _autoCalibrator.RecordAccuracy(note.Time);
             }
 
+            if (ShowsHitTiming)
+            {
+                if (Scorer != null)
+                {
+                    TrackView.HitTiming.ShowJudgement(Scorer.LastJudgement);
+                }
+                else
+                {
+                    // The engine is at the hit's input time when it judges it, so this is the
+                    // offset that was judged (song time, negative = early).
+                    TrackView.HitTiming.ShowHit((Engine.CurrentTime - note.Time) * 1000, Combo);
+                }
+            }
+
             if (!GameManager.IsSeekingReplay)
             {
                 SetStemMuteState(false);
@@ -1032,8 +1067,77 @@ namespace YARG.Gameplay.Player
             LastCombo = Combo;
         }
 
+        private bool ShowsHitTiming =>
+            SettingsManager.Settings.ShowHitTiming.Value && !Player.Profile.IsBot && !GameManager.IsSeekingReplay;
+
+        // Why a note was missed. The engine only reports "missed" and "overhit" (a press with
+        // no note in the window), so: a stray press just before a note's window opened = TOO
+        // EARLY; one just after a missed note's window closed = TOO LATE; neither = MISS.
+        // Combo scoring also names the presses that are near no note (they break the combo).
+        private const double STRAY_PRESS_NEAR_S = 0.2;
+        private double _tooEarlyNoteTime = double.NaN;
+        private double _missedNoteTime = double.NaN;
+
+        private void ExplainStrayPress()
+        {
+            double t = Engine.CurrentTime;   // the stray press's time
+            var window = Engine.BaseParameters.HitWindow;
+            double front = Math.Abs(window.GetFrontEnd(window.MaxWindow));
+            double back = window.GetBackEnd(window.MaxWindow);
+
+            if (Engine.NoteIndex < Notes.Count)
+            {
+                double untilNote = Notes[Engine.NoteIndex].Time - t;
+                if (untilNote > front && untilNote <= front + STRAY_PRESS_NEAR_S)
+                {
+                    _tooEarlyNoteTime = Notes[Engine.NoteIndex].Time;
+                    TrackView.HitTiming.ShowTooEarly();
+                    return;
+                }
+            }
+
+            double sinceMiss = t - _missedNoteTime;
+            if (sinceMiss > 0 && sinceMiss <= back + STRAY_PRESS_NEAR_S)
+            {
+                _missedNoteTime = double.NaN;
+                TrackView.HitTiming.ShowTooLate();
+                return;
+            }
+
+            if (Scorer == null) return;
+
+            if (BaseEngine is GuitarEngine)
+            {
+                TrackView.HitTiming.ShowOverstrum();
+            }
+            else
+            {
+                TrackView.HitTiming.ShowOverhit();
+            }
+        }
+
+        private void ExplainMiss(TNote note)
+        {
+            // Already explained by the early press (chords miss several notes at once)
+            if (note.Time == _tooEarlyNoteTime) return;
+            if (note.Time == _missedNoteTime) return;
+
+            _missedNoteTime = note.Time;
+            if (Scorer != null)
+            {
+                // The panel falls back to 1.0x right now, so say why. A late press can still explain it better
+                TrackView.HitTiming.ShowJudgement(Judgement.Miss);
+                return;
+            }
+
+            // wait for a possible late press before calling it a plain miss
+            TrackView.HitTiming.ShowMissSoon((float) (STRAY_PRESS_NEAR_S * 1.1 / GameManager.SongSpeed));
+        }
+
         protected virtual void OnNoteMissed(int index, TNote note)
         {
+            if (ShowsHitTiming) ExplainMiss(note);
+
             if (IsFc)
             {
                 ComboMeter.SetFullCombo(false);
@@ -1061,6 +1165,8 @@ namespace YARG.Gameplay.Player
 
         protected virtual void OnOverhit()
         {
+            if (ShowsHitTiming) ExplainStrayPress();
+
             if (IsFc)
             {
                 ComboMeter.SetFullCombo(false);

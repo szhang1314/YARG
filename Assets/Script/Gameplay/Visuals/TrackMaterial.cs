@@ -183,7 +183,11 @@ namespace YARG.Gameplay.Visuals
             }
         }
 
-        public void Initialize(HighwayPreset highwayPreset)
+        /// <param name="chartHighway">
+        /// A chart's own highway image (song-folder highway.png, see ChartSkin). It replaces the preset's
+        /// background layer; the side pattern stays the preset's.
+        /// </param>
+        public void Initialize(HighwayPreset highwayPreset, Texture2D chartHighway = null)
         {
             _material.SetColor(_starPowerColorProperty, highwayPreset.StarPowerColor.ToUnityColor() );
             _normalPreset = Preset.FromHighwayPreset(highwayPreset, false);
@@ -194,6 +198,12 @@ namespace YARG.Gameplay.Visuals
             _material.SetFloat(_sideWavinessProperty, _normalPreset.SideWaviness);
 
             SetTextures();
+
+            if (chartHighway != null)
+            {
+                _material.SetTexture(_baseTextureProperty, chartHighway);
+                _material.SetFloat(_baseParallaxProperty, 1f);
+            }
         }
 
         private void Update()

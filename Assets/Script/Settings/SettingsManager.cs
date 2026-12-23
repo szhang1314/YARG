@@ -41,6 +41,8 @@ namespace YARG.Settings
                 new FieldMetadata(nameof(Settings.DisableDefaultBackground), isAdvanced: true),
                 new FieldMetadata(nameof(Settings.DisableGlobalBackgrounds), isAdvanced: true),
                 nameof(Settings.DisablePerSongBackgrounds),
+                nameof(Settings.GlobalBackgroundMode),
+                nameof(Settings.GlobalBackgroundFixedFile),
                 new FieldMetadata(nameof(Settings.WaitForSongVideo), isAdvanced: true),
 
                 new HeaderMetadata("Gameplay"),
@@ -49,6 +51,7 @@ namespace YARG.Settings
                 new FieldMetadata(nameof(Settings.EnablePracticeSP), isAdvanced: true),
                 new FieldMetadata(nameof(Settings.PracticeRestartDelay), isAdvanced: true),
                 nameof(Settings.NoFail),
+                nameof(Settings.ComboScoring),
                 nameof(Settings.LearningGuides),
                 new FieldMetadata(nameof(Settings.ReduceNoteSpeedByDifficulty)),
 
@@ -87,6 +90,9 @@ namespace YARG.Settings
                 new HeaderMetadata("PlayAShow"),
                 nameof(Settings.PlayAShowTimeout),
                 nameof(Settings.RequireAllDifficulties),
+                new HeaderMetadata("ChartSupplement"),
+                nameof(Settings.AutoSupplementDownloads),
+                nameof(Settings.DownloadInBackground),
             },
             new MetadataTab("Sound", icon: "Sound")
             {
@@ -129,7 +135,7 @@ namespace YARG.Settings
                 nameof(Settings.EnableVoxSamples),
                 new FieldMetadata(nameof(Settings.MetronomeSound), isAdvanced: true),
             },
-            new MetadataTab("Graphics", icon: "Display", new TrackPreviewBuilder())
+            new MetadataTab("Graphics", icon: "Display", new VocalLanePreviewBuilder(new TrackPreviewBuilder()))
             {
                 new HeaderMetadata("Display"),
                 nameof(Settings.VSync),
@@ -150,15 +156,27 @@ namespace YARG.Settings
                 new FieldMetadata(nameof(Settings.VenuePostProcessing), isAdvanced: true),
                 nameof(Settings.ReduceFlashingLights),
 
+                new HeaderMetadata("Skins"),
+                nameof(Settings.UseChartSkins),
+                nameof(Settings.MenuSkin),
+                new ButtonRowMetadata(nameof(Settings.OpenMenuSkinsFolder)),
+
                 new HeaderMetadata("Gameplay"),
                 nameof(Settings.StaticVocalsMode),
                 new FieldMetadata(nameof(Settings.UseThreeLaneLyricsInHarmony), isAdvanced: true),
+                nameof(Settings.ShowVocalPitchWindow),
+                nameof(Settings.VocalLaneHeight),
+                nameof(Settings.VocalPitchZoom),
+                nameof(Settings.VocalZoomFollowsPhrases),
+                nameof(Settings.ShowVocalPitchLabels),
+                nameof(Settings.ShowVocalPitchReadout),
                 nameof(Settings.EnableTrackEffects),
                 nameof(Settings.EnableHighwayAnimation),
                 new FieldMetadata(nameof(Settings.KickBounceMultiplier), isAdvanced: true),
                 new FieldMetadata(nameof(Settings.HighwayTiltMultiplier), isAdvanced: true),
 
                 new HeaderMetadata("HUD"),
+                nameof(Settings.ShowHitTiming),
                 new FieldMetadata(nameof(Settings.ShowHitWindow), isAdvanced: true),
                 nameof(Settings.DisableTextNotifications),
                 nameof(Settings.NoteStreakFrequency),
@@ -242,6 +260,7 @@ namespace YARG.Settings
                 nameof(Settings.BandComboTypeSetting),
                 nameof(Settings.CustomVocalsCharacter),
                 nameof(Settings.DataStreamEnable),
+                nameof(Settings.RemotePlayEnable),
                 nameof(Settings.SaveScoresWithBots),
                 new HeaderMetadata("Accessibility"),
                 nameof(Settings.FontScaling),

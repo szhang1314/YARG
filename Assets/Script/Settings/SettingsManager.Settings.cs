@@ -13,6 +13,7 @@ using YARG.Integration;
 using YARG.Integration.RB3E;
 using YARG.Integration.Sacn;
 using YARG.Integration.StageKit;
+using YARG.Menu.Downloads;
 using YARG.Menu.Filters;
 using YARG.Menu.History;
 using YARG.Menu.MusicLibrary;
@@ -23,6 +24,7 @@ using YARG.Player;
 using YARG.Scores;
 using YARG.Settings.Metadata;
 using YARG.Settings.Types;
+using YARG.Skins;
 using YARG.Song;
 using YARG.Venue;
 using YARG.Venue.Characters;
@@ -66,6 +68,36 @@ namespace YARG.Settings
             public bool ShowAntiPiracyDialog = true;
             public bool ShowEngineInconsistencyDialog = true;
             public bool ShowExperimentalWarningDialog = true;
+
+            /// <summary>Folder the last chart download went to (offered first next time).</summary>
+            public string LastChartDownloadFolder = null;
+
+            /// <summary>The player's onyx.exe for converting Rock Band downloads with encrypted audio (null: look in the usual places).</summary>
+            public string OnyxPath = null;
+
+            /// <summary>
+            /// The rhythm_game_generator checkout (the folder holding scripts/supplement_chart.py) used by Download +
+            /// Supplement and auto-supplement. Set by the downloads menu's folder prompt (null: not set up).
+            /// </summary>
+            public string SupplementGeneratorPath = null;
+
+            /// <summary>Python for the generator (null: the generator's own .venv). Edit settings.json to set it.</summary>
+            public string SupplementPythonPath = null;
+
+            /// <summary>
+            /// Custom location of the recommendations' similarity.json (a file, or a folder holding one).
+            /// Empty: &lt;persistent data&gt;/recommendations/similarity.json. Edit settings.json to set it.
+            /// </summary>
+            public string RecommendationsDataPath = null;
+
+            /// <summary>Last global background shown (Global Background Mode: Sequential continues after it).</summary>
+            public string LastGlobalBackground = null;
+
+            /// <summary>Quickplay's Profile control (QoL): who the library is shown for (a profile id; null = None).</summary>
+            public string LibraryProfileId = null;
+
+            /// <summary>Quickplay's Profile overlay view (QoL): AllSongs / Recommended / Played / NotPlayed.</summary>
+            public string LibraryProfileView = null;
 
             public SortAttribute LibrarySort = SortAttribute.Name;
             public SortAttribute PreviousLibrarySort = SortAttribute.Name;
@@ -118,10 +150,22 @@ namespace YARG.Settings
                 NoFailMode.NoMeter
             };
 
+            public ToggleSetting ComboScoring { get; } = new(true, ComboScoringCallback);
+
             public ToggleSetting DisableDefaultBackground  { get; } = new(false);
             public ToggleSetting DisableGlobalBackgrounds  { get; } = new(false);
             public ToggleSetting DisablePerSongBackgrounds { get; } = new(false);
             public ToggleSetting WaitForSongVideo          { get; } = new(true);
+
+            public DropdownSetting<YARG.Venue.GlobalBackgroundMode> GlobalBackgroundMode { get; }
+                = new(YARG.Venue.GlobalBackgroundMode.Shuffle)
+                {
+                    YARG.Venue.GlobalBackgroundMode.Shuffle,
+                    YARG.Venue.GlobalBackgroundMode.Fixed,
+                    YARG.Venue.GlobalBackgroundMode.Sequential,
+                };
+
+            public GlobalBackgroundFileSetting GlobalBackgroundFixedFile { get; } = new(string.Empty);
 
 
             public SliderSetting InputPollingFrequency { get; } = new(250f, 60f, 1000f,
@@ -189,6 +233,18 @@ namespace YARG.Settings
 
             public SliderSetting PlayAShowTimeout { get; } = new (10.0f, 1.0f, 30.0f);
             public ToggleSetting RequireAllDifficulties { get; } = new(true);
+
+            /// <summary>
+            /// QoL: after a chart download installs, run the external chart generator to add the parts the chart
+            /// lacks. Off by default: it needs the generator installed, and each run is minutes of GPU work.
+            /// </summary>
+            public ToggleSetting AutoSupplementDownloads { get; } = new(false);
+
+            /// <summary>
+            /// QoL: the download queue (downloads and supplement runs) goes on when the downloads menu is left; off
+            /// pauses it until the menu is opened again. See <see cref="ChartQueueSession"/>.
+            /// </summary>
+            public ToggleSetting DownloadInBackground { get; } = new(true, _ => ChartQueueSession.ApplyBackgroundSetting());
 
             public DropdownSetting<DifficultyRingMode> DifficultyRings { get; }
                 = new(DifficultyRingMode.Classic)
@@ -380,13 +436,27 @@ namespace YARG.Settings
                 };
 
             public SliderSetting SongBackgroundOpacity { get; } = new(1f, 0f, 1f);
+            public ToggleSetting UseChartSkins { get; } = new(true);
+            public MenuSkinSetting MenuSkin { get; } = new(string.Empty, MenuSkinManager.Select);
+
+            public void OpenMenuSkinsFolder()
+            {
+                FileExplorerHelper.OpenFolder(MenuSkinManager.EnsureFolder());
+            }
             public ToggleSetting StaticVocalsMode { get; } = new(false);
             public ToggleSetting UseThreeLaneLyricsInHarmony { get; } = new(true);
+            public ToggleSetting ShowVocalPitchWindow { get; } = new(true);
+            public SliderSetting VocalLaneHeight { get; } = new(1f, 1f, 2f);
+            public SliderSetting VocalPitchZoom { get; } = new(1f, 1f, 3f);
+            public ToggleSetting VocalZoomFollowsPhrases { get; } = new(false);
+            public ToggleSetting ShowVocalPitchLabels { get; } = new(true);
+            public ToggleSetting ShowVocalPitchReadout { get; } = new(true);
             public ToggleSetting EnableTrackEffects { get; } = new(true);
             public ToggleSetting EnableHighwayAnimation { get; } = new(true);
             public SliderSetting KickBounceMultiplier { get; } = new(1f, 0f, 2f);
             public SliderSetting HighwayTiltMultiplier { get; } = new(0.5f, 0f, 0.85f);
 
+            public ToggleSetting ShowHitTiming { get; } = new(true);
             public ToggleSetting ShowHitWindow { get; } = new(false, ShowHitWindowCallback);
             public ToggleSetting DisableTextNotifications { get; } = new(false);
 
@@ -582,6 +652,7 @@ namespace YARG.Settings
             #region Experimental
 
             public ToggleSetting DataStreamEnable { get; } = new(false, DataStreamEnableCallback );
+            public ToggleSetting RemotePlayEnable { get; } = new(false);
             public DropdownSetting<BandComboType> BandComboTypeSetting { get; } = new(BandComboType.Off)
             {
                 BandComboType.Off,
@@ -806,6 +877,14 @@ namespace YARG.Settings
             private static void DisableFilmGrainCallback(bool value)
             {
                 GraphicsManager.Instance.FilmGrainEnabled = !value;
+            }
+
+            private static void ComboScoringCallback(bool value)
+            {
+                // High scores of the other scoring are shown from now on
+                ScoreContainer.InvalidateScoreCache();
+                SongContainer.InvalidateStarsCache();
+                MusicLibraryMenu.SetReload(MusicLibraryReloadState.Full);
             }
 
             private static void ShowHitWindowCallback(bool value)

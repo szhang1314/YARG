@@ -1,6 +1,7 @@
 ﻿using System.Linq;
 using UnityEngine;
 using YARG.Themes;
+using YARG.Themes.NoteSkins;
 
 namespace YARG.Gameplay.Visuals
 {
@@ -41,6 +42,12 @@ namespace YARG.Gameplay.Visuals
         [SerializeField]
         private ThemeNote _themeNote;
 
+        // QoL note skins: an optional image quad next to the theme model. The element picks the lane with
+        // SetSkinState; lanes the skin has no image for keep the theme model.
+        [SerializeField]
+        private NoteSkinQuad _skinQuad;
+        private bool _skinActive;
+
         private MaterialInfo[] _coloredMaterialCache;
         private MaterialInfo[] _coloredMaterialNoStarPowerCache;
         private MaterialInfo[] _allColoredCache;
@@ -72,8 +79,36 @@ namespace YARG.Gameplay.Visuals
             }
         }
 
+        /// <summary>
+        /// Shows the note skin image for this lane (colour-profile fret index) if the skin has one, otherwise the
+        /// theme model. No-op without a note skin. Call before <see cref="SetColorWithEmission"/>.
+        /// </summary>
+        public void SetSkinState(int slot, bool starPower, bool missed)
+        {
+            if (_skinQuad == null) return;
+
+            bool useSkin = _skinQuad.HasSlot(slot);
+            if (useSkin != _skinActive)
+            {
+                _skinActive = useSkin;
+                _themeNote.gameObject.SetActive(!useSkin);
+                _skinQuad.gameObject.SetActive(useSkin);
+            }
+
+            if (useSkin)
+            {
+                _skinQuad.Apply(slot, starPower, missed);
+            }
+        }
+
         public void SetColorWithEmission(Color color, Color colorNoStarPower)
         {
+            if (_skinActive)
+            {
+                _skinQuad.SetColor(color);
+                return;
+            }
+
             // Deal with color (with star power)
 
             foreach (var info in _coloredMaterialCache)
@@ -100,7 +135,7 @@ namespace YARG.Gameplay.Visuals
 
         public void SetMetalColor(Color metalColor)
         {
-            if (_coloredMetalMaterialCache.Length == 0) return;
+            if (_skinActive || _coloredMetalMaterialCache.Length == 0) return;
 
             foreach (var info in _coloredMetalMaterialCache)
             {
@@ -115,7 +150,8 @@ namespace YARG.Gameplay.Visuals
         /// This method is only called <b>once</b> when the note prefab is being created
         /// for this theme.
         /// </summary>
-        public static NoteGroup CreateNoteGroupFromTheme(Transform parent, GameObject themeModel)
+        public static NoteGroup CreateNoteGroupFromTheme(Transform parent, GameObject themeModel,
+            NoteSkinGem skinGem = null)
         {
             var noteObj = new GameObject("Note Group");
             var noteTransform = noteObj.transform;
@@ -125,6 +161,12 @@ namespace YARG.Gameplay.Visuals
 
             var noteGroup = noteObj.AddComponent<NoteGroup>();
             noteGroup.SetModelFromTheme(themeModel);
+
+            if (skinGem != null)
+            {
+                noteGroup._skinQuad = NoteSkinQuad.Create(noteTransform, skinGem,
+                    noteGroup._themeNote.gameObject.layer);
+            }
 
             return noteGroup;
         }

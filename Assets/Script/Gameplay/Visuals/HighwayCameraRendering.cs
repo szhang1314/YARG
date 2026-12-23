@@ -455,7 +455,8 @@ namespace YARG.Gameplay.Visuals
                 var projMatrix = camera.projectionMatrix;
                 if (_vocalTrack != null && camera == _vocalTrack.GetTrackCamera())
                 {
-                    projMatrix = GetOrthographicProjectionMatrix(camera, _vocalTrack.GetVocalLayoutRect());
+                    projMatrix = GetOrthographicProjectionMatrix(camera, _vocalTrack.GetVocalLayoutRect(),
+                        _vocalTrack.LaneHeightMultiplier);
                     camera.projectionMatrix = projMatrix;
                 }
                 else
@@ -469,7 +470,11 @@ namespace YARG.Gameplay.Visuals
             }
         }
 
-        private static Matrix4x4 GetOrthographicProjectionMatrix(Camera camera, Rect layoutRect)
+        /// <param name="verticalStretch">
+        /// How much taller than its stock height the layout rect was made (Vocal Lane Height). The view is stretched
+        /// vertically only: the horizontal scale stays that of the stock height, so scroll speed and look-ahead don't change.
+        /// </param>
+        private static Matrix4x4 GetOrthographicProjectionMatrix(Camera camera, Rect layoutRect, float verticalStretch = 1f)
         {
             // Calculate the "Actual" screen aspect ratio
             float screenAspect = (float)Screen.width / Screen.height;
@@ -480,7 +485,7 @@ namespace YARG.Gameplay.Visuals
 
             // Derive the TOTAL world width based on the SCREEN aspect ratio.
             // This is the step that prevents horizontal squishing or "too small" rendering.
-            float totalWorldWidth = totalWorldHeight * screenAspect;
+            float totalWorldWidth = totalWorldHeight * screenAspect * verticalStretch;
 
             // Calculate the center of the target Rect in 0-1 space
             float centerX = layoutRect.x + layoutRect.width / 2.0f;
@@ -711,6 +716,23 @@ namespace YARG.Gameplay.Visuals
         public Vector2? GetTrackPositionScreenSpaceRaised(int trackIndex, float x, float y)
         {
             return GetTrackPositionScreenSpace(trackIndex, x, y, _raisedRotations[trackIndex]);
+        }
+
+        /// <summary>
+        /// Calculates the screen space position of the middle of the track, in front of (below) the strikeline.
+        /// </summary>
+        /// <param name="trackIndex">The index of the highway to get the position for. 0 is leftmost highway</param>
+        /// <param name="distance">The distance to the strikeline, in world units.</param>
+        /// <param name="raised">Use the configured camera rotation, whatever animation is playing.</param>
+        public Vector2? GetPositionInFrontOfStrikeline(int trackIndex, float distance, bool raised)
+        {
+            if (trackIndex < 0 || trackIndex >= _cameras.Count)
+            {
+                return null;
+            }
+
+            float y = -distance / (_zeroFadePositions[trackIndex] - TrackPlayer.STRIKE_LINE_POS);
+            return GetTrackPositionScreenSpace(trackIndex, 0.5f, y, raised ? _raisedRotations[trackIndex] : null);
         }
 
         /// <summary>

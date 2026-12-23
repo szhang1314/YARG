@@ -17,9 +17,15 @@ namespace YARG.Menu.ScoreScreen
                 .WaitForCompletion();
         }
 
-        // Vocals has no advanced stats
+        // Vocals only has advanced stats with combo scoring
+        public override bool HasAdvancedStats => Scorer != null;
+
         public override void SetAdvancedStatsShown(bool showAdvanced)
         {
+            if (HasAdvancedStats)
+            {
+                base.SetAdvancedStatsShown(showAdvanced);
+            }
         }
     }
 }

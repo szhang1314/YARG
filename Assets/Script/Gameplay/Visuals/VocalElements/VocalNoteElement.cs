@@ -2,6 +2,7 @@
 using UnityEngine;
 using YARG.Core.Chart;
 using YARG.Core.Logging;
+using YARG.Settings;
 
 namespace YARG.Gameplay.Visuals
 {
@@ -20,18 +21,38 @@ namespace YARG.Gameplay.Visuals
         [SerializeField]
         private float[] _lineWidthMultipliers;
 
+        /// <summary>
+        /// Brightness of the outer (partial-credit) pitch band relative to the note colour.
+        /// The note shader takes its alpha from an edge fade only, so the band is dimmed rather than made transparent.
+        /// </summary>
+        private const float PITCH_BAND_BRIGHTNESS = 0.4f;
+
         private readonly List<Vector3> _points = new();
+
+        // With the pitch window shown, the prefab's three stacked lines become:
+        // [0] (widest, lowest) the outer band, +-PitchWindow: any credit
+        // [1] the inner stripe, +-PitchWindowPerfect: full credit
+        // [2] (narrowest, highest) the stock centre line, capped to the inner stripe
+        private bool TryGetPitchWindow(out float window, out float windowPerfect)
+        {
+            window = windowPerfect = 0f;
+            return SettingsManager.Settings.ShowVocalPitchWindow.Value &&
+                VocalTrack.TryGetPitchWindow(NoteRef.HarmonyPart, out window, out windowPerfect);
+        }
 
         protected override void InitializeElement()
         {
             var color = Player.VocalTrack.Colors[NoteRef.HarmonyPart];
-            MaterialPropertyInstance.Instance.Clear();
-            MaterialPropertyInstance.Instance.SetColor("_BaseColor", color);
+            var bandColor = TryGetPitchWindow(out _, out _)
+                ? new Color(color.r * PITCH_BAND_BRIGHTNESS, color.g * PITCH_BAND_BRIGHTNESS, color.b * PITCH_BAND_BRIGHTNESS, color.a)
+                : color;
 
             // Set line color
-            foreach (var line in _lineRenderers)
+            MaterialPropertyInstance.Instance.Clear();
+            for (int lineIndex = 0; lineIndex < _lineRenderers.Length; lineIndex++)
             {
-                line.SetPropertyBlock(MaterialPropertyInstance.Instance);
+                MaterialPropertyInstance.Instance.SetColor("_BaseColor", lineIndex == 0 ? bandColor : color);
+                _lineRenderers[lineIndex].SetPropertyBlock(MaterialPropertyInstance.Instance);
             }
 
             YargLogger.Assert(_lineRenderers.Length == _lineWidthMultipliers.Length, "Line renderer count does not match width multiplier count!");
@@ -59,6 +80,9 @@ namespace YARG.Gameplay.Visuals
 
             // Set line info
             float width = VocalTrack.CurrentNoteWidth;
+            bool showWindow = TryGetPitchWindow(out float window, out float windowPerfect);
+            float bandWidth = 2f * window * VocalTrack.SemitoneHeight;
+            float stripeWidth = 2f * windowPerfect * VocalTrack.SemitoneHeight;
             for (int lineIndex = 0; lineIndex < _lineRenderers.Length; lineIndex++)
             {
                 var line = _lineRenderers[lineIndex];
@@ -66,6 +90,15 @@ namespace YARG.Gameplay.Visuals
                 // Would have liked to just use widthMultiplier here, but
                 // that doesn't seem to work correctly for some reason
                 float lineWidth = width * _lineWidthMultipliers[lineIndex];
+                if (showWindow)
+                {
+                    lineWidth = lineIndex switch
+                    {
+                        0 => bandWidth,
+                        1 => stripeWidth,
+                        _ => Mathf.Min(lineWidth, stripeWidth)
+                    };
+                }
                 line.startWidth = lineWidth;
                 line.endWidth = lineWidth;
 

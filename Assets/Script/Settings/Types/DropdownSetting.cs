@@ -14,6 +14,9 @@ namespace YARG.Settings.Types
         int CurrentIndex { get; }
 
         void SelectIndex(int index);
+
+        /// <summary>Rebuilds the options before the dropdown is drawn, for settings whose options change (folders).</summary>
+        void RefreshForDisplay();
         string IndexToString(int index);
     }
 
@@ -46,6 +49,17 @@ namespace YARG.Settings.Types
         string IDropdownSetting.IndexToString(int index) => ValueToString(_possibleValues[index]);
 
         public virtual void UpdateValues() { }
+
+        /// <summary>If true, <see cref="UpdateValues"/> runs every time the settings menu draws this dropdown.</summary>
+        public virtual bool RefreshOnShow => false;
+
+        void IDropdownSetting.RefreshForDisplay()
+        {
+            if (RefreshOnShow)
+            {
+                UpdateValues();
+            }
+        }
 
         public virtual string ValueToString(T value) => value.ToString();
 

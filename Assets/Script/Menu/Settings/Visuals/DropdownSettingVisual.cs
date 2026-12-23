@@ -14,6 +14,9 @@ namespace YARG.Menu.Settings.Visuals
 
         protected override void RefreshVisual()
         {
+            // Folder-backed settings rebuild their options (no-op for the rest)
+            Setting.RefreshForDisplay();
+
             // Add the options (in order)
             _dropdown.options.Clear();
             for (int i = 0; i < Setting.Count; i++)

@@ -9,7 +9,7 @@ using YARG.Settings;
 
 namespace YARG.Gameplay
 {
-    public class PracticeManager : GameplayBehaviour
+    public partial class PracticeManager : GameplayBehaviour
     {
         private const double SECTION_RESTART_DELAY = 2;
         private const double PRACTICE_ENTRY_LOOKBACK = 10; // seconds
@@ -159,6 +159,13 @@ namespace YARG.Gameplay
 
         public void SetPracticeSection(uint tickStart, uint tickEnd, double timeStart, double timeEnd)
         {
+            // QoL profiles: switching sections ends the loop in progress
+            LogAttempts(completed: false);
+            ApplyPracticeSection(tickStart, tickEnd, timeStart, timeEnd);
+        }
+
+        private void ApplyPracticeSection(uint tickStart, uint tickEnd, double timeStart, double timeEnd)
+        {
             if (timeStart > timeEnd)
             {
                 (timeStart, timeEnd) = (timeEnd, timeStart);
@@ -235,11 +242,14 @@ namespace YARG.Gameplay
 
         public void ResetPractice()
         {
+            // QoL profiles: a loop that reached its end, or a restart
+            LogAttempts(completed: GameManager.SongTime >= TimeEnd);
+
             _practiceHud.ResetPractice();
 
             if (HasUpdatedAbPositions)
             {
-                SetPracticeSection(_tickStart, _tickEnd, TimeStart, TimeEnd);
+                ApplyPracticeSection(_tickStart, _tickEnd, TimeStart, TimeEnd);
                 GameManager.Resume();
                 HasUpdatedAbPositions = false;
                 return;
