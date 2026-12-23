@@ -419,6 +419,7 @@ namespace YARG.Gameplay.Player
                 {
                     _needleVisualContainer.SetActive(false);
                     _hittingParticleGroup.Stop();
+                    HidePitchReadout();
                 }
             }
             else

@@ -16,6 +16,9 @@ namespace YARG.Gameplay.Player
         /// <summary>Within this many cents of the target counts as on pitch.</summary>
         private const float ON_PITCH_CENTS = 10f;
 
+        /// <summary>Where the text ends, just left of the needle (the needle's tip is at 0).</summary>
+        private const float READOUT_RIGHT_EDGE = -0.6f;
+
         private static readonly Color ReadoutColor = new(1f, 1f, 1f, 0.9f);
         private static readonly Color OnPitchColor = new Color32(0x7C, 0xE3, 0x8B, 0xFF);
 
@@ -24,22 +27,19 @@ namespace YARG.Gameplay.Player
 
         /// <summary>
         /// The note being sung (with its real octave) and, when there is a pitched target, how far off it is:
-        /// cents within a semitone, semitones beyond. Lives under the needle's visual, so it hides with it.
+        /// cents within a semitone, semitones beyond. Shown and hidden with the needle.
         /// </summary>
         private void UpdatePitchReadout(VocalNote target, float targetPitch, float sung)
         {
             bool show = SettingsManager.Settings.ShowVocalPitchReadout.Value;
             if (!show)
             {
-                if (_pitchReadout != null) _pitchReadout.gameObject.SetActive(false);
+                HidePitchReadout();
                 return;
             }
 
             if (_pitchReadout == null && !CreatePitchReadout()) return;
             _pitchReadout.gameObject.SetActive(true);
-
-            // Just left of the needle, where no notes are drawn (they arrive from the right)
-            _pitchReadout.transform.position = _needleVisualContainer.transform.position + new Vector3(-0.12f, 0f, 0f);
 
             int nearest = Mathf.RoundToInt(sung);
             string text = SharpNoteNames[(nearest % 12 + 12) % 12] + (Mathf.FloorToInt(nearest / 12f) - 1);
@@ -73,6 +73,11 @@ namespace YARG.Gameplay.Player
             _pitchReadout.color = color;
         }
 
+        private void HidePitchReadout()
+        {
+            if (_pitchReadout != null) _pitchReadout.gameObject.SetActive(false);
+        }
+
         private bool CreatePitchReadout()
         {
             var template = GameManager.VocalTrack != null ? GameManager.VocalTrack.LyricTextTemplate : null;
@@ -80,7 +85,10 @@ namespace YARG.Gameplay.Player
 
             var readoutObject = new GameObject("Pitch Readout");
             readoutObject.layer = _needleVisualContainer.layer;
-            readoutObject.transform.SetParent(_needleVisualContainer.transform, false);
+
+            // Not under the needle, which is stretched and turns with the singer. The player itself only moves up and
+            // down with the pitch
+            readoutObject.transform.SetParent(transform, false);
 
             _pitchReadout = readoutObject.AddComponent<TextMeshPro>();
             _pitchReadout.font = template.font;
@@ -91,17 +99,10 @@ namespace YARG.Gameplay.Player
             _pitchReadout.textWrappingMode = TextWrappingModes.NoWrap;
             _pitchReadout.rectTransform.pivot = new Vector2(1f, 0.5f);
             _pitchReadout.rectTransform.sizeDelta = new Vector2(2f, VocalTrack.PITCH_LABEL_MIN_SPACING);
+            _pitchReadout.transform.localPosition = new Vector3(READOUT_RIGHT_EDGE, 0f, 0f);
+            _pitchReadout.transform.localRotation = template.transform.localRotation;
 
-            // Face the camera like the lyrics, at the lyrics' on-screen size, whatever the needle's own transform
-            var t = readoutObject.transform;
-            t.rotation = template.transform.rotation;
-            var want = template.transform.lossyScale;
-            var parent = _needleVisualContainer.transform.lossyScale;
-            t.localScale = new Vector3(SafeDivide(want.x, parent.x), SafeDivide(want.y, parent.y),
-                SafeDivide(want.z, parent.z));
             return true;
         }
-
-        private static float SafeDivide(float a, float b) => Mathf.Approximately(b, 0f) ? a : a / b;
     }
 }
