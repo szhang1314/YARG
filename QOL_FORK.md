@@ -145,7 +145,7 @@ Files: `Assets/Script/Gameplay/Scoring/ComboScorer.cs` (the rules, plain C#) and
 `ScoreContainer.cs`, `GameRecord.cs`, `PlayerScoreRecord.cs`, `SettingsManager*.cs`, `en-US.json`.
 
 Also fixed: the pitch readout next to the singer's needle was drawn on its side (`VocalsPlayer.PitchReadout.cs`); it is
-upright now, left of the needle.
+upright now, left of the needle. It shows only the note being sung ("F#4", green on the target), no distance.
 
 ### qol/supplement-charts (based on qol/all)
 

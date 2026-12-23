@@ -519,7 +519,7 @@ namespace YARG.Gameplay.Player
                         Quaternion.Euler(0f, 90f, 0f), Time.deltaTime * NEEDLE_ROT_LERP);
                 }
 
-                // QoL: "F#4 · 20 cents flat" beside the needle
+                // QoL: "F#4" beside the needle
                 UpdatePitchReadout(_lastTargetNote, lastNotePitch, Engine.PitchSang);
             }
         }

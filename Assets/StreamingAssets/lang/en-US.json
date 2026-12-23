@@ -2216,7 +2216,7 @@
             },
             "ShowVocalPitchReadout": {
                 "Name": "Show Live Pitch Readout",
-                "Description": "If enabled, the note you are singing (e.g. F#4) and how far it is from the target note are shown beside the pitch arrow."
+                "Description": "If enabled, the note you are singing (e.g. F#4) is shown beside the pitch arrow. It turns green when you are on the target note."
             },
             "EnableTrackEffects": {
                 "Name": "Enable Track Effects",

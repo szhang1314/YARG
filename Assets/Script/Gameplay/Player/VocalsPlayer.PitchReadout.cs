@@ -5,7 +5,7 @@ using YARG.Settings;
 
 namespace YARG.Gameplay.Player
 {
-    // QoL: live pitch readout beside the sing needle ("F#4 · 20 cents flat").
+    // QoL: live pitch readout beside the sing needle ("F#4").
     public partial class VocalsPlayer
     {
         private static readonly string[] SharpNoteNames =
@@ -26,8 +26,7 @@ namespace YARG.Gameplay.Player
         private string _pitchReadoutText;
 
         /// <summary>
-        /// The note being sung (with its real octave) and, when there is a pitched target, how far off it is:
-        /// cents within a semitone, semitones beyond. Shown and hidden with the needle.
+        /// The note being sung, with its real octave; green while it is on the target. Shown and hidden with the needle.
         /// </summary>
         private void UpdatePitchReadout(VocalNote target, float targetPitch, float sung)
         {
@@ -48,20 +47,7 @@ namespace YARG.Gameplay.Player
             if (target is not null && !target.IsNonPitched && targetPitch >= 0f)
             {
                 (float distance, _) = GetPitchDistanceIgnoringOctave(targetPitch, sung);
-                float cents = distance * 100f;
-                if (Mathf.Abs(cents) <= ON_PITCH_CENTS)
-                {
-                    text += " · on pitch";
-                    color = OnPitchColor;
-                }
-                else if (Mathf.Abs(distance) < 1f)
-                {
-                    text += $" · {Mathf.RoundToInt(Mathf.Abs(cents))} cents {(cents < 0f ? "flat" : "sharp")}";
-                }
-                else
-                {
-                    text += $" · {Mathf.Abs(distance):0.#} semitones {(distance < 0f ? "low" : "high")}";
-                }
+                if (Mathf.Abs(distance) * 100f <= ON_PITCH_CENTS) color = OnPitchColor;
             }
 
             if (text != _pitchReadoutText)
