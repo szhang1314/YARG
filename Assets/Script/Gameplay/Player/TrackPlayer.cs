@@ -1011,7 +1011,7 @@ namespace YARG.Gameplay.Player
             {
                 // The engine is at the hit's input time when it judges it, so this is the
                 // offset that was judged (song time, negative = early).
-                TrackView.HitTiming.ShowHit((Engine.CurrentTime - note.Time) * 1000);
+                TrackView.HitTiming.ShowHit((Engine.CurrentTime - note.Time) * 1000, Combo);
             }
 
             if (!GameManager.IsSeekingReplay)
@@ -1044,7 +1044,7 @@ namespace YARG.Gameplay.Player
         }
 
         private bool ShowsHitTiming =>
-            Player.ShowHitTiming && !Player.Profile.IsBot && !GameManager.IsSeekingReplay;
+            SettingsManager.Settings.ShowHitTiming.Value && !Player.Profile.IsBot && !GameManager.IsSeekingReplay;
 
         // Why a note was missed. The engine only reports "missed" and "overhit" (a press with
         // no note in the window), so: a stray press just before a note's window opened = TOO

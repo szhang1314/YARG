@@ -8,9 +8,8 @@ namespace YARG.Gameplay.HUD
     /// <summary>
     /// Hit quality under the strike line, Festival style: PERFECT / EARLY / LATE for hits (one
     /// colour each), and TOO EARLY / TOO LATE / MISS in red for misses. Each message replaces
-    /// the last and disappears 4 s after it appeared.
-    /// Built in code on its track's HUD (shown for Remote Play players,
-    /// <see cref="YARG.Player.YargPlayer.ShowHitTiming"/>).
+    /// the last and disappears 4 s after it appeared. Hits also show the combo they built.
+    /// Built in code on its track's HUD; the "Show Hit Timing" setting turns it off.
     /// </summary>
     public class HitTimingDisplay : MonoBehaviour
     {
@@ -18,6 +17,7 @@ namespace YARG.Gameplay.HUD
         public const float BELOW_STRIKE_LINE = 0.055f;
 
         private const double PERFECT_MS = 25;
+        private const int MIN_COMBO = 2;
         private const float SHOW_S = 4f;
         private const float FADE_S = 0.3f;
 
@@ -36,7 +36,7 @@ namespace YARG.Gameplay.HUD
             var go = new GameObject("Hit Timing", typeof(RectTransform), typeof(CanvasGroup));
             var rect = (RectTransform) go.transform;
             rect.SetParent(parent, false);
-            rect.sizeDelta = new Vector2(320f, 50f);
+            rect.sizeDelta = new Vector2(480f, 50f);
 
             var display = go.AddComponent<HitTimingDisplay>();
             display._group = go.GetComponent<CanvasGroup>();
@@ -66,19 +66,22 @@ namespace YARG.Gameplay.HUD
         }
 
         /// <param name="offsetMs">Hit time minus note time (negative = early).</param>
-        public void ShowHit(double offsetMs)
+        /// <param name="combo">Notes hit in a row, this one included.</param>
+        public void ShowHit(double offsetMs, int combo)
         {
+            string count = combo >= MIN_COMBO ? $"  <size=80%><color=#FFFFFF>{combo} COMBO</color></size>" : "";
+
             if (Math.Abs(offsetMs) <= PERFECT_MS)
             {
-                Show("PERFECT", PERFECT);
+                Show("PERFECT" + count, PERFECT);
             }
             else if (offsetMs < 0)
             {
-                Show("EARLY", EARLY);
+                Show("EARLY" + count, EARLY);
             }
             else
             {
-                Show("LATE", LATE);
+                Show("LATE" + count, LATE);
             }
         }
 

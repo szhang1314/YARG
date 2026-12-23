@@ -174,6 +174,7 @@ namespace YARG.Settings
                 new FieldMetadata(nameof(Settings.HighwayTiltMultiplier), isAdvanced: true),
 
                 new HeaderMetadata("HUD"),
+                nameof(Settings.ShowHitTiming),
                 new FieldMetadata(nameof(Settings.ShowHitWindow), isAdvanced: true),
                 nameof(Settings.DisableTextNotifications),
                 nameof(Settings.NoteStreakFrequency),

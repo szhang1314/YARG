@@ -1849,6 +1849,10 @@
                 "Name": "Show Favorite Button",
                 "Description": "Shows and hides the favorite button in the Music Library. Songs can still be favorited in the \"More Options\" menu when this button is hidden."
             },
+            "ShowHitTiming": {
+                "Name": "Show Hit Timing",
+                "Description": "Shows PERFECT, EARLY or LATE and your combo under the strike line for each hit, and why a note was missed. Does not apply to vocals or bots."
+            },
             "ShowHitWindow": {
                 "Name": "Show Hit Window",
                 "Description": "If enabled, a box will be shown on your track that represents the \"window\" in which notes can be hit."
