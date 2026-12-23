@@ -224,40 +224,37 @@ namespace YARG.Downloads
 
             try
             {
-                process.Start();
+                ChartProcesses.Start(process);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 throw new ChartSourceException($"Could not start Python ({python}): {ex.Message}");
             }
 
             try
             {
-                // The game comes first: a heavy background job must not steal its frames
-                process.PriorityClass = ProcessPriorityClass.BelowNormal;
-            }
-            catch (Exception)
-            {
-                // Not allowed on some systems; the run still works
-            }
+                process.BeginOutputReadLine();
+                process.BeginErrorReadLine();
 
-            process.BeginOutputReadLine();
-            process.BeginErrorReadLine();
-
-            while (!process.WaitForExit(250))
-            {
-                bool hangs;
-                lock (silence) hangs = silence.ElapsedMilliseconds > TIMEOUT_MS;
-                if (cancellationToken.IsCancellationRequested || hangs)
+                while (!process.WaitForExit(250))
                 {
-                    KillTree(process);
-                    cancellationToken.ThrowIfCancellationRequested();
-                    throw new ChartSourceException("The generator said nothing for an hour and was stopped.");
+                    bool hangs;
+                    lock (silence) hangs = silence.ElapsedMilliseconds > TIMEOUT_MS;
+                    if (cancellationToken.IsCancellationRequested || hangs)
+                    {
+                        ChartProcesses.KillTree(process);
+                        cancellationToken.ThrowIfCancellationRequested();
+                        throw new ChartSourceException("The generator said nothing for an hour and was stopped.");
+                    }
                 }
-            }
 
-            // Flushes the async readers
-            process.WaitForExit();
+                // Flushes the async readers
+                process.WaitForExit();
+            }
+            finally
+            {
+                ChartProcesses.Ended(process);
+            }
 
             lock (outcome)
             {
@@ -340,7 +337,10 @@ namespace YARG.Downloads
             part.Reason = (string) ev["reason"];
         }
 
-        /// <summary>"added vocals, drums; refused bass (reason); keys: no keys charter".</summary>
+        /// <summary>
+        /// "added vocals (reason), drums; skipped bass (reason); already charted: keys". The reason of an added part is
+        /// a note about it, e.g. that the lyrics do not seem to be what is sung; most have none.
+        /// </summary>
         public static string Summary(SupplementOutcome outcome)
         {
             if (!outcome.Ok) return outcome.Error ?? "failed";
@@ -350,12 +350,9 @@ namespace YARG.Downloads
             var present = new List<string>();
             foreach (var part in outcome.Parts)
             {
-                if (part.Written) added.Add(part.Part);
+                if (part.Written) added.Add(WithReason(part));
                 else if (part.Status is "exists") present.Add(part.Part);
-                else if (part.Status is "refused" or "failed" or "kept")
-                {
-                    refused.Add(part.Part + (string.IsNullOrEmpty(part.Reason) ? string.Empty : $" ({Short(part.Reason)})"));
-                }
+                else if (part.Status is "refused" or "failed" or "kept") refused.Add(WithReason(part));
             }
 
             var sb = new StringBuilder();
@@ -370,6 +367,11 @@ namespace YARG.Downloads
             return sb.ToString();
         }
 
+        private static string WithReason(SupplementPart part)
+        {
+            return string.IsNullOrEmpty(part.Reason) ? part.Part : $"{part.Part} ({Short(part.Reason)})";
+        }
+
         private static string Short(string text)
         {
             text = text.Replace('\n', ' ').Trim();
@@ -382,32 +384,6 @@ namespace YARG.Downloads
             foreach (string line in lines) last = line.Trim();
             if (last == null) return null;
             return last.Length > 200 ? last.Substring(0, 200) : last;
-        }
-
-        /// <summary>Kills the script and its children (the separator runs in a second Python).</summary>
-        private static void KillTree(Process process)
-        {
-            try
-            {
-                if (Environment.OSVersion.Platform == PlatformID.Win32NT)
-                {
-                    using var taskkill = Process.Start(new ProcessStartInfo("taskkill",
-                        $"/PID {process.Id} /T /F")
-                    {
-                        UseShellExecute = false,
-                        CreateNoWindow = true,
-                        WindowStyle = ProcessWindowStyle.Hidden,
-                    });
-                    taskkill?.WaitForExit(5000);
-                }
-
-                if (!process.HasExited) process.Kill();
-                process.WaitForExit(5000);
-            }
-            catch (Exception)
-            {
-                // Already gone
-            }
         }
     }
 }

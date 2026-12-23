@@ -60,9 +60,24 @@ namespace YARG.Downloads
         /// <summary>Why it failed, when <see cref="State"/> is Failed.</summary>
         public string Error { get; internal set; }
 
-        public bool IsPending => State is ChartDownloadState.Queued or ChartDownloadState.Downloading or
+        /// <summary>
+        /// Download + Supplement: what to pass the chart generator once the chart is installed (null: not asked for).
+        /// </summary>
+        public (string Url, string Lyrics)? SupplementAfter { get; }
+        /// <summary>The chart's latest supplement run, or null.</summary>
+        public SupplementJob Supplement { get; internal set; }
+
+        /// <summary>
+        /// The player took it off the queue. A running one goes once it has stopped; an installed one stays known, so
+        /// the chart's details keep their Supplement button.
+        /// </summary>
+        public bool Removed { get; internal set; }
+
+        /// <summary>Waiting or running.</summary>
+        public bool IsPending => !Removed && State is ChartDownloadState.Queued or ChartDownloadState.Downloading or
             ChartDownloadState.Converting;
 
+        /// <summary>Set while it runs.</summary>
         internal CancellationTokenSource Cancellation;
 
         /// <summary>Queued again only to convert <see cref="EncryptedCons"/> (the file is already downloaded).</summary>
@@ -71,37 +86,68 @@ namespace YARG.Downloads
         /// <summary>Waiting for an Onyx conversion only (not a download).</summary>
         public bool ConvertQueued => ConvertOnly && State == ChartDownloadState.Queued;
 
-        internal ChartDownloadJob(RemoteChart chart, string folder, string expectedPath)
+        internal ChartDownloadJob(RemoteChart chart, string folder, string expectedPath,
+            (string Url, string Lyrics)? supplementAfter)
         {
             Chart = chart;
             Folder = folder;
             ExpectedPath = expectedPath;
             FinalPath = expectedPath;
+            SupplementAfter = supplementAfter;
         }
     }
 
     /// <summary>
-    /// Downloads charts one at a time, in the order they were queued, whatever source they come from. Each
-    /// file is written to "&lt;name&gt;.part" and installed (moved or extracted, see <see cref="ChartInstaller"/>)
-    /// only once complete and verified, so a song scan never sees a half-written chart. Rock Band packages with
-    /// encrypted audio are then converted with Onyx when <see cref="OnyxPath"/> is set (see
-    /// <see cref="OnyxConverter"/>), still one job at a time.
+    /// Downloads charts one at a time, in the order they were queued, whatever source they come from. One queue for
+    /// the whole game (it outlives the downloads menu). Each file is written to "&lt;name&gt;.part" and installed
+    /// (moved or extracted, see <see cref="ChartInstaller"/>) only once complete and verified, so a song scan never
+    /// sees a half-written chart. Rock Band packages with encrypted audio are then converted with Onyx when
+    /// <see cref="OnyxPath"/> is set (see <see cref="OnyxConverter"/>), still one job at a time.
     /// </summary>
-    public sealed class ChartDownloadQueue
+    public static class ChartDownloadQueue
     {
         /// <summary>Finished jobs kept for display.</summary>
         private const int KEEP_FINISHED = 20;
 
-        private readonly List<ChartDownloadJob> _jobs = new();
-        private bool _running;
+        private static readonly List<ChartDownloadJob> _jobs = new();
+        private static bool _paused;
 
-        /// <summary>A job was added, changed state, made progress or was removed.</summary>
-        public event Action<ChartDownloadJob> JobChanged;
+        /// <summary>A job was added, changed state, made progress or was removed. Raised on the main thread.</summary>
+        public static event Action<ChartDownloadJob> JobChanged;
 
-        public IReadOnlyList<ChartDownloadJob> Jobs => _jobs;
+        /// <summary>A job came to its end, Done or Failed (not when it was stopped). Raised on the main thread.</summary>
+        public static event Action<ChartDownloadJob> Finished;
+
+        public static IReadOnlyList<ChartDownloadJob> Jobs => _jobs;
 
         /// <summary>The player's onyx.exe, or null when there is none (encrypted packages are then left as they are).</summary>
-        public string OnyxPath { get; set; }
+        public static string OnyxPath { get; set; }
+
+        /// <summary>A job is running, or being stopped.</summary>
+        public static bool IsRunning { get; private set; }
+
+        /// <summary>
+        /// While set, nothing starts. Setting it stops the running job, which waits again in its old place and starts
+        /// over once the queue goes on.
+        /// </summary>
+        public static bool Paused
+        {
+            get => _paused;
+            set
+            {
+                if (_paused == value) return;
+                _paused = value;
+
+                if (value)
+                {
+                    _jobs.Find(j => j.Cancellation != null)?.Cancellation.Cancel();
+                }
+                else
+                {
+                    Start();
+                }
+            }
+        }
 
         /// <summary>True when both are the same chart of the same source.</summary>
         public static bool SameChart(RemoteChart a, RemoteChart b)
@@ -109,7 +155,8 @@ namespace YARG.Downloads
             return a != null && b != null && ReferenceEquals(a.Source, b.Source) && a.Id == b.Id;
         }
 
-        public int PendingCount
+        /// <summary>Jobs waiting or running.</summary>
+        public static int PendingCount
         {
             get
             {
@@ -123,17 +170,21 @@ namespace YARG.Downloads
         }
 
         /// <summary>The newest job for this chart, or null.</summary>
-        public ChartDownloadJob Find(RemoteChart chart)
+        public static ChartDownloadJob Find(RemoteChart chart)
         {
             for (int i = _jobs.Count - 1; i >= 0; i--)
             {
-                if (SameChart(_jobs[i].Chart, chart)) return _jobs[i];
+                var job = _jobs[i];
+                // One that is being stopped because it was removed is as good as gone
+                if (SameChart(job.Chart, chart) && (!job.Removed || job.State == ChartDownloadState.Done)) return job;
             }
             return null;
         }
 
         /// <summary>Queues a download; returns the existing job instead if this chart is already pending.</summary>
-        public ChartDownloadJob Enqueue(RemoteChart chart, string folder)
+        /// <param name="supplementAfter">See <see cref="ChartDownloadJob.SupplementAfter"/>.</param>
+        public static ChartDownloadJob Enqueue(RemoteChart chart, string folder,
+            (string Url, string Lyrics)? supplementAfter = null)
         {
             var existing = Find(chart);
             if (existing is { IsPending: true })
@@ -141,178 +192,145 @@ namespace YARG.Downloads
                 return existing;
             }
 
+            // Retry, Download Again: one row per chart, so the new download replaces the finished one in the list
+            if (existing != null) Remove(existing);
+
             var job = new ChartDownloadJob(chart, folder,
-                ChartInstaller.GetTargetPath(chart, folder, chart.ExpectedKind));
+                ChartInstaller.GetTargetPath(chart, folder, chart.ExpectedKind), supplementAfter);
             _jobs.Add(job);
             TrimFinished();
             JobChanged?.Invoke(job);
-
-            if (!_running)
-            {
-                Run().Forget();
-            }
-
+            Start();
             return job;
         }
 
         /// <summary>
         /// Queues an Onyx conversion of a finished job's encrypted packages (e.g. after the player located Onyx).
         /// </summary>
-        public void Convert(ChartDownloadJob job)
+        public static void Convert(ChartDownloadJob job)
         {
             if (job.State != ChartDownloadState.Done || job.EncryptedCons.Count == 0) return;
 
             job.ConvertOnly = true;
             job.ConvertError = null;
             job.State = ChartDownloadState.Queued;
+            job.Removed = false;
             // Keep queue order: run after whatever is already waiting
             _jobs.Remove(job);
             _jobs.Add(job);
             JobChanged?.Invoke(job);
+            Start();
+        }
 
-            if (!_running)
+        /// <summary>
+        /// Takes a job off the queue, whatever its state: a waiting one is dropped, a running one stopped first, a
+        /// finished one only leaves the list. Installed files always stay.
+        /// </summary>
+        public static void Remove(ChartDownloadJob job)
+        {
+            if (job.Removed) return;
+            job.Removed = true;
+
+            if (job.Cancellation != null)
+            {
+                // RunJob() ends it once it has stopped
+                job.Cancellation.Cancel();
+            }
+            else if (job.ConvertQueued)
+            {
+                // Back to the downloaded (still encrypted) state
+                job.ConvertOnly = false;
+                job.State = ChartDownloadState.Done;
+            }
+            else if (job.State != ChartDownloadState.Done)
+            {
+                if (job.State == ChartDownloadState.Queued) job.State = ChartDownloadState.Cancelled;
+                _jobs.Remove(job);
+            }
+
+            JobChanged?.Invoke(job);
+        }
+
+        private static void Start()
+        {
+            if (!IsRunning && !_paused)
             {
                 Run().Forget();
             }
         }
 
-        public void Cancel(ChartDownloadJob job)
+        private static async UniTaskVoid Run()
         {
-            switch (job.State)
-            {
-                case ChartDownloadState.Queued when job.ConvertOnly:
-                    // Back to the downloaded (still encrypted) state
-                    job.ConvertOnly = false;
-                    job.State = ChartDownloadState.Done;
-                    JobChanged?.Invoke(job);
-                    break;
-                case ChartDownloadState.Queued:
-                    job.State = ChartDownloadState.Cancelled;
-                    JobChanged?.Invoke(job);
-                    break;
-                case ChartDownloadState.Converting:
-                case ChartDownloadState.Downloading:
-                    // Run() reports the cancellation once the request has stopped
-                    job.Cancellation?.Cancel();
-                    break;
-            }
-        }
-
-        public void CancelAll()
-        {
-            foreach (var job in _jobs.ToArray())
-            {
-                Cancel(job);
-            }
-        }
-
-        private async UniTaskVoid Run()
-        {
-            _running = true;
+            IsRunning = true;
             try
             {
-                while (NextQueued() is { } job)
+                while (!_paused && _jobs.Find(j => j.State == ChartDownloadState.Queued) is { } job)
                 {
-                    if (job.ConvertOnly)
-                    {
-                        await ConvertOnly(job);
-                    }
-                    else
-                    {
-                        await Download(job);
-                    }
+                    await RunJob(job);
                 }
             }
             finally
             {
-                _running = false;
+                IsRunning = false;
             }
         }
 
-        private ChartDownloadJob NextQueued()
+        private static async UniTask RunJob(ChartDownloadJob job)
         {
-            foreach (var job in _jobs)
-            {
-                if (job.State == ChartDownloadState.Queued) return job;
-            }
-            return null;
-        }
-
-        private async UniTask Download(ChartDownloadJob job)
-        {
-            string tempPath = job.ExpectedPath + ".part";
-            bool installed = false;
             using var cts = new CancellationTokenSource();
             job.Cancellation = cts;
-            job.State = ChartDownloadState.Downloading;
-            job.Progress = 0f;
-            JobChanged?.Invoke(job);
+            bool installed = job.ConvertOnly;
+            bool stopped = false;
 
             try
             {
-                if (!Directory.Exists(job.Folder))
+                if (!installed)
                 {
-                    throw new ChartSourceException($"The folder no longer exists: {job.Folder}");
+                    await Download(job, cts.Token);
+                    installed = true;
+
+                    // Rock Band packages YARG would skip for their encrypted audio
+                    if (!job.NeedsManualExtraction)
+                    {
+                        job.EncryptedCons =
+                            await UniTask.RunOnThreadPool(() => ChartConCheck.FindEncrypted(job.FinalPath));
+                    }
                 }
 
-                if (job.Chart.Source == null || !job.Chart.CanDownload)
-                {
-                    throw new ChartSourceException("This chart can only be downloaded in a browser.");
-                }
-
-                DeleteQuietly(tempPath);
-
-                var progress = new Progress(this, job);
-                await job.Chart.Source.DownloadAsync(job.Chart, tempPath, progress, cts.Token);
-
-                // Moving is instant; extracting an archive is not, so it runs off the main thread
-                var token = cts.Token;
-                var result = await UniTask.RunOnThreadPool(
-                    () => ChartInstaller.Install(tempPath, job.Folder, job.Chart, job.ExpectedPath, token),
-                    cancellationToken: token);
-
-                job.FinalPath = result.Path;
-                job.Kind = result.Kind;
-                job.NeedsManualExtraction = result.NeedsManualExtraction;
-                job.Converted = false;
-                job.ConvertError = null;
-                job.EncryptedCons = Array.Empty<ChartConCheck.EncryptedCon>();
-                job.Progress = 1f;
-                installed = true;
-
-                // Rock Band packages YARG would skip for their encrypted audio
-                string path = result.Path;
-                if (!result.NeedsManualExtraction)
-                {
-                    job.EncryptedCons = await UniTask.RunOnThreadPool(() => ChartConCheck.FindEncrypted(path),
-                        cancellationToken: token);
-                    await ConvertEncrypted(job, token);
-                }
-
+                await ConvertEncrypted(job, cts.Token);
                 job.State = ChartDownloadState.Done;
             }
             catch (OperationCanceledException)
             {
-                DeleteQuietly(tempPath);
-                // A conversion cancelled after the install leaves the downloaded file in place, as it was
-                job.State = installed ? ChartDownloadState.Done : ChartDownloadState.Cancelled;
+                stopped = true;
+                if (job.Removed)
+                {
+                    // Stopping a conversion leaves the downloaded file in place, as it was
+                    job.State = installed ? ChartDownloadState.Done : ChartDownloadState.Cancelled;
+                }
+                else
+                {
+                    // The queue was paused: wait again (once installed, only for the conversion)
+                    job.State = ChartDownloadState.Queued;
+                }
             }
             catch (Exception ex)
             {
-                DeleteQuietly(tempPath);
+                if (ex is not ChartSourceException)
+                {
+                    YargLogger.LogException(ex, installed
+                        ? "Checking or converting a downloaded chart failed"
+                        : "Chart download failed");
+                }
+
                 if (installed)
                 {
-                    // Only the post-install check failed: the download itself is fine
-                    YargLogger.LogException(ex, "Checking a downloaded chart failed");
+                    // The download itself is fine
+                    job.ConvertError = ex.Message;
                     job.State = ChartDownloadState.Done;
                 }
                 else
                 {
-                    if (ex is not ChartSourceException)
-                    {
-                        YargLogger.LogException(ex, "Chart download failed");
-                    }
-
                     job.Error = ex.Message;
                     job.State = ChartDownloadState.Failed;
                 }
@@ -320,43 +338,59 @@ namespace YARG.Downloads
             finally
             {
                 job.Cancellation = null;
+                job.ConvertOnly = installed && job.State == ChartDownloadState.Queued;
             }
 
+            if (job.Removed && job.State != ChartDownloadState.Done) _jobs.Remove(job);
             JobChanged?.Invoke(job);
+            if (!stopped) Finished?.Invoke(job);
         }
 
-        private async UniTask ConvertOnly(ChartDownloadJob job)
+        /// <summary>Downloads the chart's file and installs it.</summary>
+        private static async UniTask Download(ChartDownloadJob job, CancellationToken token)
         {
-            using var cts = new CancellationTokenSource();
-            job.Cancellation = cts;
-            try
+            string tempPath = job.ExpectedPath + ".part";
+            job.State = ChartDownloadState.Downloading;
+            job.Progress = 0f;
+            JobChanged?.Invoke(job);
+
+            if (!Directory.Exists(job.Folder))
             {
-                await ConvertEncrypted(job, cts.Token);
-            }
-            catch (OperationCanceledException)
-            {
-                // Left as it was
-            }
-            catch (Exception ex)
-            {
-                YargLogger.LogException(ex, "Onyx conversion failed");
-                job.ConvertError = ex.Message;
-            }
-            finally
-            {
-                job.Cancellation = null;
-                job.ConvertOnly = false;
-                job.State = ChartDownloadState.Done;
+                throw new ChartSourceException($"The folder no longer exists: {job.Folder}");
             }
 
-            JobChanged?.Invoke(job);
+            if (job.Chart.Source == null || !job.Chart.CanDownload)
+            {
+                throw new ChartSourceException("This chart can only be downloaded in a browser.");
+            }
+
+            try
+            {
+                DeleteQuietly(tempPath);
+                await job.Chart.Source.DownloadAsync(job.Chart, tempPath, new Progress(job), token);
+
+                // Moving is instant; extracting an archive is not, so it runs off the main thread. Only Install itself
+                // looks at the token: a file that got installed after all must count as installed.
+                var result = await UniTask.RunOnThreadPool(
+                    () => ChartInstaller.Install(tempPath, job.Folder, job.Chart, job.ExpectedPath, token));
+
+                job.FinalPath = result.Path;
+                job.Kind = result.Kind;
+                job.NeedsManualExtraction = result.NeedsManualExtraction;
+                job.Progress = 1f;
+            }
+            catch
+            {
+                DeleteQuietly(tempPath);
+                throw;
+            }
         }
 
         /// <summary>
         /// Converts each single-song package in <see cref="ChartDownloadJob.EncryptedCons"/> with Onyx (when there is
         /// one); whatever is left stays listed. Packs of several songs are left to Onyx's own Quick Convert.
         /// </summary>
-        private async UniTask ConvertEncrypted(ChartDownloadJob job, CancellationToken token)
+        private static async UniTask ConvertEncrypted(ChartDownloadJob job, CancellationToken token)
         {
             string onyx = OnyxConverter.Find(OnyxPath);
             if (job.EncryptedCons.Count == 0 || onyx == null) return;
@@ -372,12 +406,13 @@ namespace YARG.Downloads
                         continue;
                     }
 
+                    token.ThrowIfCancellationRequested();
                     job.State = ChartDownloadState.Converting;
                     JobChanged?.Invoke(job);
                     try
                     {
                         string folder = await UniTask.RunOnThreadPool(
-                            () => OnyxConverter.Convert(onyx, con.Path, token), cancellationToken: token);
+                            () => OnyxConverter.Convert(onyx, con.Path, token));
                         job.Converted = true;
                         if (string.Equals(job.FinalPath, con.Path, StringComparison.OrdinalIgnoreCase))
                         {
@@ -407,7 +442,7 @@ namespace YARG.Downloads
             }
         }
 
-        private void TrimFinished()
+        private static void TrimFinished()
         {
             int finished = 0;
             for (int i = _jobs.Count - 1; i >= 0; i--)
@@ -418,11 +453,6 @@ namespace YARG.Downloads
                     _jobs.RemoveAt(i);
                 }
             }
-        }
-
-        private void Notify(ChartDownloadJob job)
-        {
-            JobChanged?.Invoke(job);
         }
 
         private static void DeleteQuietly(string path)
@@ -439,12 +469,10 @@ namespace YARG.Downloads
 
         private sealed class Progress : IProgress<float>
         {
-            private readonly ChartDownloadQueue _queue;
             private readonly ChartDownloadJob _job;
 
-            public Progress(ChartDownloadQueue queue, ChartDownloadJob job)
+            public Progress(ChartDownloadJob job)
             {
-                _queue = queue;
                 _job = job;
             }
 
@@ -455,7 +483,7 @@ namespace YARG.Downloads
                 if (Math.Abs(value - _job.Progress) < 0.005f && value < 1f) return;
 
                 _job.Progress = value;
-                _queue.Notify(_job);
+                JobChanged?.Invoke(_job);
             }
         }
     }

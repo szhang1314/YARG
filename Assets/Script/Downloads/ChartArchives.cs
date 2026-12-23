@@ -186,33 +186,31 @@ namespace YARG.Downloads
             process.OutputDataReceived += (_, e) => { if (e.Data != null) lock (output) output.Append(e.Data).Append('\n'); };
             process.ErrorDataReceived += (_, e) => { if (e.Data != null) lock (output) output.Append(e.Data).Append('\n'); };
 
-            process.Start();
-            process.BeginOutputReadLine();
-            process.BeginErrorReadLine();
-
-            var watch = Stopwatch.StartNew();
-            while (!process.WaitForExit(200))
+            ChartProcesses.Start(process);
+            try
             {
-                if (cancellationToken.IsCancellationRequested || watch.ElapsedMilliseconds > timeoutMs)
+                process.BeginOutputReadLine();
+                process.BeginErrorReadLine();
+
+                var watch = Stopwatch.StartNew();
+                while (!process.WaitForExit(200))
                 {
-                    try
+                    if (cancellationToken.IsCancellationRequested || watch.ElapsedMilliseconds > timeoutMs)
                     {
-                        process.Kill();
-                        process.WaitForExit(5000);
+                        ChartProcesses.KillTree(process);
+                        cancellationToken.ThrowIfCancellationRequested();
+                        throw new ChartSourceException($"{Path.GetFileName(exe)} took too long and was stopped.");
                     }
-                    catch (Exception)
-                    {
-                        // Already gone
-                    }
-
-                    cancellationToken.ThrowIfCancellationRequested();
-                    throw new ChartSourceException($"{Path.GetFileName(exe)} took too long and was stopped.");
                 }
-            }
 
-            // Flushes the async readers
-            process.WaitForExit();
-            lock (output) return (process.ExitCode, output.ToString());
+                // Flushes the async readers
+                process.WaitForExit();
+                lock (output) return (process.ExitCode, output.ToString());
+            }
+            finally
+            {
+                ChartProcesses.Ended(process);
+            }
         }
 
         /// <summary>Quotes one command-line argument for the Windows C runtime rules (also fine for Mono on Unix).</summary>

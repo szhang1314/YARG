@@ -13,6 +13,7 @@ using YARG.Integration;
 using YARG.Integration.RB3E;
 using YARG.Integration.Sacn;
 using YARG.Integration.StageKit;
+using YARG.Menu.Downloads;
 using YARG.Menu.Filters;
 using YARG.Menu.History;
 using YARG.Menu.MusicLibrary;
@@ -238,6 +239,12 @@ namespace YARG.Settings
             /// lacks. Off by default: it needs the generator installed, and each run is minutes of GPU work.
             /// </summary>
             public ToggleSetting AutoSupplementDownloads { get; } = new(false);
+
+            /// <summary>
+            /// QoL: the download queue (downloads and supplement runs) goes on when the downloads menu is left; off
+            /// pauses it until the menu is opened again. See <see cref="ChartQueueSession"/>.
+            /// </summary>
+            public ToggleSetting DownloadInBackground { get; } = new(true, _ => ChartQueueSession.ApplyBackgroundSetting());
 
             public DropdownSetting<DifficultyRingMode> DifficultyRings { get; }
                 = new(DifficultyRingMode.Classic)

@@ -92,6 +92,7 @@ namespace YARG.Settings
                 nameof(Settings.RequireAllDifficulties),
                 new HeaderMetadata("ChartSupplement"),
                 nameof(Settings.AutoSupplementDownloads),
+                nameof(Settings.DownloadInBackground),
             },
             new MetadataTab("Sound", icon: "Sound")
             {

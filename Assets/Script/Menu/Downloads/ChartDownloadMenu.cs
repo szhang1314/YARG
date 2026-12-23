@@ -40,7 +40,6 @@ namespace YARG.Menu.Downloads
         /// <summary>Load the next page when the selection is this close to the end of the list.</summary>
         private const int LOAD_MORE_THRESHOLD = 5;
         private const int MAX_ART_CACHE = 40;
-        private const int QUEUE_SLOTS = 5;
         private const int MAX_DIFFICULTY = 6;
 
         private const float ROW_HEIGHT = 70f;
@@ -82,6 +81,7 @@ namespace YARG.Menu.Downloads
         {
             Results,
             Filters,
+            Queue,
         }
 
         private sealed class RowView
@@ -97,29 +97,15 @@ namespace YARG.Menu.Downloads
             public TextMeshProUGUI ActionLabel;
         }
 
-        private sealed class QueueSlot
-        {
-            public TextMeshProUGUI Text;
-            public Button Cancel;
-            public ChartDownloadJob Job;
-            public SupplementJob Supplement;
-        }
-
         private static ChartDownloadMenu _instance;
 
-        /// <summary>The searchable sources, one tab each; the Packs tab comes after them.</summary>
-        private readonly IChartSource[] _sources = { new EncoreChartSource(), new RhythmVerseChartSource() };
+        /// <summary>
+        /// The searchable sources, one tab each; the Packs tab comes after them. The same objects for the whole session:
+        /// the download queue outlives the menu and knows its charts by them.
+        /// </summary>
+        private static readonly IChartSource[] Sources = { new EncoreChartSource(), new RhythmVerseChartSource() };
         private int _tab;
-        private ChartDownloadQueue _queue;
         private ChartLibraryIndex _library = new();
-        private Func<UniTask> _refreshLibrary;
-        private bool _downloadedAny;
-        private readonly Dictionary<ChartDownloadJob, ChartDownloadState> _seenStates = new();
-
-        // Download + Supplement: what to pass the generator once a download is installed, and the run it started
-        private readonly Dictionary<ChartDownloadJob, (string Url, string Lyrics)> _supplementAfter = new();
-        private readonly Dictionary<ChartDownloadJob, SupplementJob> _supplementOf = new();
-        private bool _warnedNoGenerator;
 
         // Search state
         private ChartSearchQuery _query = new();
@@ -146,6 +132,7 @@ namespace YARG.Menu.Downloads
         private Focus _focus = Focus.Results;
         private bool _schemePushed;
         private bool _schemeDirty;
+        private bool _schemeForSwitch;
         private bool _typingSchemePushed;
         private int _typingEndedFrame = -1;
         private int _lastFilterIndex;
@@ -182,18 +169,14 @@ namespace YARG.Menu.Downloads
         private TextMeshProUGUI _supplementLabel;
         private SupplementPopup _supplementPopup;
         private TextMeshProUGUI _downloadState;
-        private TextMeshProUGUI _queueTitle;
-        private readonly QueueSlot[] _queueSlots = new QueueSlot[QUEUE_SLOTS];
+        private ChartQueuePanel _queuePanel;
 
         private readonly Dictionary<string, Texture2D> _artCache = new();
         private CancellationTokenSource _artCts;
 
         #region Entry
 
-        /// <param name="refreshLibrary">
-        /// Rescans the song cache. Called once when the menu is left, if anything was downloaded.
-        /// </param>
-        public static void Open(Func<UniTask> refreshLibrary)
+        public static void Open()
         {
             if (DialogManager.Instance.IsDialogShowing || FileBrowser.IsOpen)
             {
@@ -207,26 +190,13 @@ namespace YARG.Menu.Downloads
                 _instance._screen.Register();
             }
 
-            _instance._refreshLibrary = refreshLibrary;
-            _instance._downloadedAny = false;
             manager.PushMenu(MenuManager.Menu.Downloads);
-        }
-
-        /// <summary>
-        /// Full song scan behind the loading screen, like Settings' "Scan Songs" button. (YARG has no partial
-        /// refresh, and the quick scan only re-reads the cache file, so it would not find new files.) The
-        /// scan reuses cached entries for unchanged files, so only the new charts are actually parsed.
-        /// </summary>
-        public static async UniTask RefreshLibraryWithLoadingScreen()
-        {
-            using var context = new LoadingContext();
-            await SongContainer.RunRefresh(false, context);
         }
 
         private static ChartDownloadMenu Create()
         {
             // Built inactive (kit screen: stock canvas, header and help-bar gap) so nothing wakes up early
-            ChartSupplementFeedback.Install();
+            ChartQueueSession.Install();
 
             var screen = QolScreen.Create("ChartDownloadMenu", MenuManager.Menu.Downloads);
             var menu = screen.gameObject.AddComponent<ChartDownloadMenu>();
@@ -241,7 +211,8 @@ namespace YARG.Menu.Downloads
 
         private void OnEnable()
         {
-            _queue ??= CreateQueue();
+            ChartQueueSession.SetMenuOpen(true);
+            ChartDownloadQueue.JobChanged += OnJobChanged;
             ChartSupplementQueue.JobChanged += OnSupplementChanged;
 
             try
@@ -254,14 +225,20 @@ namespace YARG.Menu.Downloads
                 _library = new ChartLibraryIndex();
             }
 
+            // Finished in the background and not scanned yet
+            foreach (var job in ChartDownloadQueue.Jobs)
+            {
+                if (job.IsPlayable) _library.Add(job.Chart);
+            }
+
             _folder = ResolveDefaultFolder();
             UpdateFolderLabel();
             RefreshAllRows();
             UpdateDetails();
-            RefreshQueuePanel();
 
             _focus = Focus.Results;
             _filterGroup.ClearSelection();
+            _queuePanel.Leave();
             Navigator.Instance.PushScheme(BuildScheme());
             _schemePushed = true;
             _schemeDirty = false;
@@ -278,7 +255,14 @@ namespace YARG.Menu.Downloads
 
         private void OnDisable()
         {
+            ChartDownloadQueue.JobChanged -= OnJobChanged;
             ChartSupplementQueue.JobChanged -= OnSupplementChanged;
+            // Left, not just hidden for a moment (the menu manager turns the current menu off and on to refresh it)
+            if (MenuManager.Instance == null || MenuManager.Instance.CurrentMenu != MenuManager.Menu.Downloads)
+            {
+                ChartQueueSession.SetMenuOpen(false);
+            }
+
             // Pops its own schemes, which were pushed after ours
             _supplementPopup.Close();
 
@@ -301,15 +285,7 @@ namespace YARG.Menu.Downloads
 
         private void OnDestroy()
         {
-            ChartSupplementQueue.JobChanged -= OnSupplementChanged;
-
-            if (_queue != null)
-            {
-                // The UI is going away: stop listening before cancelling
-                _queue.JobChanged -= OnJobChanged;
-                _queue.CancelAll();
-            }
-
+            ChartQueueSession.SetMenuOpen(false);
             _searchCts?.Cancel();
             CancelArt();
             ClearArtCache();
@@ -394,14 +370,6 @@ namespace YARG.Menu.Downloads
             }
         }
 
-        private ChartDownloadQueue CreateQueue()
-        {
-            var queue = new ChartDownloadQueue();
-            queue.OnyxPath = OnyxConverter.Find(SettingsManager.Settings.OnyxPath);
-            queue.JobChanged += OnJobChanged;
-            return queue;
-        }
-
         private enum OnyxAction
         {
             /// <summary>Onyx found but the conversion failed (or was cancelled): try again.</summary>
@@ -421,11 +389,11 @@ namespace YARG.Menu.Downloads
             }
 
             if (!anySingle) return OnyxAction.ShowFile;
-            return OnyxConverter.Find(_queue.OnyxPath) == null ? OnyxAction.Locate : OnyxAction.Convert;
+            return OnyxConverter.Find(ChartDownloadQueue.OnyxPath) == null ? OnyxAction.Locate : OnyxAction.Convert;
         }
 
         /// <summary>The status of a finished job that still needs the player, or null when it's playable.</summary>
-        private static string DoneStatus(ChartDownloadJob job)
+        internal static string DoneStatus(ChartDownloadJob job)
         {
             if (job.NeedsManualExtraction)
             {
@@ -452,8 +420,8 @@ namespace YARG.Menu.Downloads
 
                 SettingsManager.Settings.OnyxPath = path;
                 SettingsManager.SaveSettings();
-                _queue.OnyxPath = path;
-                _queue.Convert(job);
+                ChartDownloadQueue.OnyxPath = path;
+                ChartDownloadQueue.Convert(job);
             });
         }
 
@@ -469,15 +437,22 @@ namespace YARG.Menu.Downloads
             }
 
             bool results = _focus == Focus.Results;
+            _schemeForSwitch = _focus == Focus.Queue && _queuePanel.SwitchSelected;
             var entries = new List<NavigationScheme.Entry>
             {
-                results
-                    ? new NavigationScheme.Entry(MenuAction.Green, KEY + "Download", () => Guard(DownloadSelected))
-                    : new NavigationScheme.Entry(MenuAction.Green, KEY + "ChangeFilter", () => Guard(() => AdjustFilter(1))),
-                new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", () => Guard(Back)),
+                _focus switch
+                {
+                    Focus.Results => new NavigationScheme.Entry(MenuAction.Green, KEY + "Download",
+                        () => Guard(DownloadSelected)),
+                    Focus.Queue => new NavigationScheme.Entry(MenuAction.Green,
+                        KEY + (_schemeForSwitch ? "ChangeFilter" : "Remove"), () => Guard(_queuePanel.Confirm)),
+                    _ => new NavigationScheme.Entry(MenuAction.Green, KEY + "ChangeFilter",
+                        () => Guard(() => AdjustFilter(1))),
+                },
+                new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", () => Guard(Back), hide: true),
                 new NavigationScheme.Entry(MenuAction.Yellow, KEY + "SearchAction", () => Guard(FocusSearchField)),
-                new NavigationScheme.Entry(MenuAction.Blue, results ? KEY + "Filters" : KEY + "Results",
-                    () => Guard(ToggleFocus)),
+                // Results, Filters, Queue, and around again
+                new NavigationScheme.Entry(MenuAction.Blue, KEY + NextFocus, () => Guard(() => SetFocus(NextFocus))),
                 new NavigationScheme.Entry(MenuAction.Orange, KEY + "ChangeFolder", () => Guard(() => ShowFolderPicker())),
             };
 
@@ -486,7 +461,9 @@ namespace YARG.Menu.Downloads
                 entries.Add(new NavigationScheme.Entry(MenuAction.Select, KEY + "CancelDownload", () => Guard(CancelSelected)));
             }
 
-            entries.Add(new NavigationScheme.Entry(MenuAction.Start, KEY + "SwitchSource", () => Guard(() => SwitchTab(1))));
+            // No hint next to left/right's: the help bar has no room for the same label twice
+            entries.Add(new NavigationScheme.Entry(MenuAction.Start, KEY + "SwitchSource", () => Guard(() => SwitchTab(1)),
+                hide: results));
 
             entries.Add(new NavigationScheme.Entry(MenuAction.Up, "Menu.Common.Up",
                 ctx => Guard(() => Move(-1, ctx.IsRepeat))));
@@ -499,7 +476,12 @@ namespace YARG.Menu.Downloads
                 entries.Add(new NavigationScheme.Entry(MenuAction.Left, KEY + "SwitchSource", () => Guard(() => SwitchTab(-1))));
                 entries.Add(new NavigationScheme.Entry(MenuAction.Right, KEY + "SwitchSource", () => Guard(() => SwitchTab(1))));
             }
-            else
+            else if (_schemeForSwitch)
+            {
+                entries.Add(new NavigationScheme.Entry(MenuAction.Left, KEY + "ChangeFilter", () => Guard(_queuePanel.Confirm)));
+                entries.Add(new NavigationScheme.Entry(MenuAction.Right, KEY + "ChangeFilter", () => Guard(_queuePanel.Confirm)));
+            }
+            else if (_focus == Focus.Filters)
             {
                 entries.Add(new NavigationScheme.Entry(MenuAction.Left, KEY + "ChangeFilter", () => Guard(() => AdjustFilter(-1))));
                 entries.Add(new NavigationScheme.Entry(MenuAction.Right, KEY + "ChangeFilter", () => Guard(() => AdjustFilter(1))));
@@ -513,12 +495,12 @@ namespace YARG.Menu.Downloads
             var entries = new List<NavigationScheme.Entry>
             {
                 new(MenuAction.Green, KEY + "OpenInBrowser", () => Guard(_packs.OpenSelected)),
-                new(MenuAction.Red, "Menu.Common.Back", () => Guard(Back)),
+                new(MenuAction.Red, "Menu.Common.Back", () => Guard(Back), hide: true),
                 new(MenuAction.Yellow, KEY + "SearchAction", () => Guard(FocusSearchField)),
                 new(MenuAction.Blue, KEY + "Packs.NextSection", () => Guard(() => _packs.JumpSection(1))),
                 new(MenuAction.Orange, KEY + "Packs.OpenSheet", () => Guard(_packs.OpenSheet)),
                 new(MenuAction.Select, KEY + "Packs.Reload", () => Guard(_packs.Reload)),
-                new(MenuAction.Start, KEY + "SwitchSource", () => Guard(() => SwitchTab(1))),
+                new(MenuAction.Start, KEY + "SwitchSource", () => Guard(() => SwitchTab(1)), hide: true),
                 new(MenuAction.Up, "Menu.Common.Up", ctx => Guard(() => _packs.Move(-1, ctx.IsRepeat))),
                 new(MenuAction.Down, "Menu.Common.Down", ctx => Guard(() => _packs.Move(1, ctx.IsRepeat))),
                 new(MenuAction.Left, KEY + "SwitchSource", () => Guard(() => SwitchTab(-1))),
@@ -530,11 +512,11 @@ namespace YARG.Menu.Downloads
 
         #region Tabs
 
-        private int TabCount => _sources.Length + 1;
-        private bool OnPacksTab => _tab == _sources.Length;
+        private int TabCount => Sources.Length + 1;
+        private bool OnPacksTab => _tab == Sources.Length;
 
         /// <summary>The searchable source of the current tab (null on the Packs tab).</summary>
-        private IChartSource CurrentSource => OnPacksTab ? null : _sources[_tab];
+        private IChartSource CurrentSource => OnPacksTab ? null : Sources[_tab];
 
         private void SwitchTab(int direction)
         {
@@ -617,33 +599,42 @@ namespace YARG.Menu.Downloads
         private void SetFocus(Focus focus)
         {
             if (_focus == focus) return;
-            _focus = focus;
 
-            if (focus == Focus.Filters)
-            {
-                if (_filterGroup.SelectedIndex == null)
-                {
-                    _filterGroup.SelectAt(Mathf.Clamp(_lastFilterIndex, 0, _chipLabels.Count - 1));
-                }
-            }
-            else
+            // The filters and the queue show a selection only while they have the focus; the selected result stays
+            // marked, because its details stay on screen
+            if (_focus == Focus.Filters)
             {
                 _lastFilterIndex = _filterGroup.SelectedIndex ?? _lastFilterIndex;
                 _filterGroup.ClearSelection();
+            }
+            else if (_focus == Focus.Queue)
+            {
+                _queuePanel.Leave();
+            }
 
-                if (_resultsGroup.SelectedIndex == null && _rows.Count > 0)
-                {
+            _focus = focus;
+            switch (focus)
+            {
+                case Focus.Filters when _filterGroup.SelectedIndex == null:
+                    _filterGroup.SelectAt(Mathf.Clamp(_lastFilterIndex, 0, _chipLabels.Count - 1));
+                    break;
+                case Focus.Queue:
+                    _queuePanel.Enter();
+                    break;
+                case Focus.Results when _resultsGroup.SelectedIndex == null && _rows.Count > 0:
                     _resultsGroup.SelectFirst();
-                }
+                    break;
             }
 
             RebuildScheme();
         }
 
-        private void ToggleFocus()
+        private Focus NextFocus => _focus switch
         {
-            SetFocus(_focus == Focus.Results ? Focus.Filters : Focus.Results);
-        }
+            Focus.Results => Focus.Filters,
+            Focus.Filters => Focus.Queue,
+            _             => Focus.Results,
+        };
 
         private void Move(int direction, bool isRepeat)
         {
@@ -652,6 +643,12 @@ namespace YARG.Menu.Downloads
             {
                 // At the end with more to come: load instead of wrapping to the top
                 LoadMore();
+                return;
+            }
+
+            if (_focus == Focus.Queue)
+            {
+                _queuePanel.Move(direction, isRepeat);
                 return;
             }
 
@@ -668,60 +665,15 @@ namespace YARG.Menu.Downloads
 
         private void Back()
         {
-            if (_focus == Focus.Filters)
+            if (_focus != Focus.Results)
             {
                 SetFocus(Focus.Results);
                 return;
             }
 
-            int pending = _queue.PendingCount;
-            if (pending == 0)
-            {
-                Leave();
-                return;
-            }
-
-            var dialog = DialogManager.Instance.ShowMessage(Localize.Key(KEY + "LeaveTitle"),
-                Localize.KeyFormat(KEY + "LeaveMessage", pending));
-            dialog.ClearButtons();
-            dialog.AddDialogButton(KEY + "Stay", MenuData.Colors.CancelButton,
-                () => DialogManager.Instance.ClearDialog());
-            dialog.AddDialogButton(KEY + "CancelAndLeave", MenuData.Colors.ConfirmButton, () =>
-            {
-                DialogManager.Instance.ClearDialog();
-                Leave();
-            });
-        }
-
-        private void Leave()
-        {
-            _queue.CancelAll();
             _pendingSearchAt = -1f;
-
-            var refresh = _refreshLibrary;
-            bool downloaded = _downloadedAny;
-            _downloadedAny = false;
-
+            // The queue goes on in the background or waits, and new songs get scanned: see ChartQueueSession
             MenuManager.Instance.PopMenu();
-
-            if (downloaded && refresh != null)
-            {
-                ChartSupplementFeedback.RescanStarted();
-                RunRefresh(refresh).Forget();
-            }
-        }
-
-        private static async UniTaskVoid RunRefresh(Func<UniTask> refresh)
-        {
-            try
-            {
-                await refresh();
-            }
-            catch (Exception ex)
-            {
-                YargLogger.LogException(ex, "Song rescan after chart download failed");
-                ToastManager.ToastError(Localize.KeyFormat(KEY + "RescanFailed", ex.Message));
-            }
         }
 
         private void FocusSearchField()
@@ -768,6 +720,20 @@ namespace YARG.Menu.Downloads
             }
         }
 
+        private void OnQueueSelected(SelectionOrigin origin)
+        {
+            if (origin == SelectionOrigin.Mouse)
+            {
+                SetFocus(Focus.Queue);
+            }
+
+            // Green takes a row off the queue, but flips the switch
+            if (_focus == Focus.Queue && _queuePanel.SwitchSelected != _schemeForSwitch)
+            {
+                _schemeDirty = true;
+            }
+        }
+
         #endregion
 
         #region Build
@@ -782,7 +748,7 @@ namespace YARG.Menu.Downloads
             var tabs = new List<QolTab>();
             for (int i = 0; i < TabCount; i++)
             {
-                tabs.Add(new QolTab(TabId(i), i < _sources.Length ? _sources[i].Name : Localize.Key(KEY + "Packs.Tab")));
+                tabs.Add(new QolTab(TabId(i), i < Sources.Length ? Sources[i].Name : Localize.Key(KEY + "Packs.Tab")));
             }
             header.SetTabs(tabs, TabId(_tab));
             header.Back = () => Guard(Back);
@@ -900,85 +866,59 @@ namespace YARG.Menu.Downloads
             _info = QolText.Create("Info", right, QolTextStyle.Body, TextAlignmentOptions.TopLeft, 21);
             _info.rectTransform.TopStrip(16, 194, 225, 25);
             _info.textWrappingMode = TextWrappingModes.Normal;
+            // Shrinks for a long title: the last line is the library mark
+            _info.enableAutoSizing = true;
+            _info.fontSizeMin = 13f;
+            _info.fontSizeMax = 21f;
 
             // Per-part difficulty
             _parts = QolText.Create("Parts", right, QolTextStyle.Body, TextAlignmentOptions.TopLeft, 19);
-            _parts.rectTransform.TopStrip(210, 130, 25, 25);
+            _parts.rectTransform.TopStrip(210, 78, 25, 25);
             _parts.textWrappingMode = TextWrappingModes.Normal;
 
             // Quickplay's difficulty rings under the "Difficulty" line (text list if the stock ring is missing)
             var ringsArea = QolLayout.Rect("Difficulty Rings", right);
-            ringsArea.TopStrip(236, 104, 25, 25);
+            ringsArea.TopStrip(236, 52, 25, 25);
             _ringsArea = ringsArea.gameObject;
             _rings = DownloadDifficultyRings.Create(ringsArea);
             _ringsArea.SetActive(false);
 
             // Destination folder, right above the download button so it's a deliberate choice
             _folderLabel = QolText.Create("Folder", right, QolTextStyle.Body, size: 19);
-            _folderLabel.rectTransform.TopStrip(345, 48, 25, 235);
+            _folderLabel.rectTransform.TopStrip(293, 48, 25, 235);
             _folderLabel.textWrappingMode = TextWrappingModes.Normal;
 
             var changeFolder = QolButton.Create("Change Folder", right, QolColors.ButtonSecondary,
                 () => Guard(() => ShowFolderPicker()), out var changeLabel, 18);
-            ((RectTransform) changeFolder.transform).TopRight(25, 349, 200, 40);
+            ((RectTransform) changeFolder.transform).TopRight(25, 297, 200, 40);
             changeLabel.text = Localize.Key(KEY + "ChangeFolder");
 
             _downloadButton = QolButton.Create("Download", right, QolColors.ButtonPrimary,
                 () => Guard(OnDownloadButton), out _downloadLabel);
-            ((RectTransform) _downloadButton.transform).TopLeft(25, 400, 250, 56);
+            ((RectTransform) _downloadButton.transform).TopLeft(25, 348, 250, 56);
 
             // Hosts the game can't download from (and any chart's page), in the system browser
             _browserButton = QolButton.Create("Open in Browser", right, QolColors.ButtonSecondary,
                 () => Guard(OnBrowserButton), out _browserLabel, 18);
-            ((RectTransform) _browserButton.transform).TopLeft(285, 400, 200, 56);
+            ((RectTransform) _browserButton.transform).TopLeft(285, 348, 200, 56);
 
             // Download + Supplement (QoL): same slot as Open in Browser, which Encore charts never show
             _supplementButton = QolButton.Create("Download + Supplement", right, QolColors.ButtonSecondary,
                 () => Guard(OnSupplementButton), out _supplementLabel, 18);
-            ((RectTransform) _supplementButton.transform).TopLeft(285, 400, 200, 56);
+            ((RectTransform) _supplementButton.transform).TopLeft(285, 348, 200, 56);
             _supplementLabel.enableAutoSizing = true;
             _supplementLabel.fontSizeMin = 12f;
             _supplementLabel.fontSizeMax = 18f;
             _supplementButton.gameObject.SetActive(false);
 
             _downloadState = QolText.Create("Download State", right, QolTextStyle.Caption, size: 17);
-            _downloadState.rectTransform.TopStrip(396, 64, 500, 16);
+            _downloadState.rectTransform.TopStrip(344, 64, 500, 16);
             _downloadState.textWrappingMode = TextWrappingModes.Normal;
 
-            BuildQueue(right);
-        }
-
-        private void BuildQueue(RectTransform right)
-        {
-            // The stock sidebar's dark header strip, as the queue's box
-            var queue = QolPanel.Strip("Queue", right);
-            queue.anchorMin = new Vector2(0f, 0f);
-            queue.anchorMax = new Vector2(1f, 0f);
-            queue.pivot = new Vector2(0.5f, 0f);
-            queue.offsetMin = new Vector2(20f, 20f);
-            queue.offsetMax = new Vector2(-20f, 20f + 200f);
-
-            _queueTitle = QolText.Create("Title", queue, QolTextStyle.PanelTitle, size: 21);
-            _queueTitle.rectTransform.TopStrip(6, 30, 12, 12);
-
-            for (int i = 0; i < QUEUE_SLOTS; i++)
-            {
-                var slotRect = QolLayout.Rect("Slot " + i, queue).TopStrip(40 + i * 31, 29, 12, 12);
-
-                var text = QolText.Create("Text", slotRect, QolTextStyle.Body, size: 18);
-                text.rectTransform.Fill(0, 0, 44, 0);
-
-                var slot = new QueueSlot { Text = text };
-                slot.Cancel = QolButton.Create("Cancel", slotRect, QolColors.ButtonCancel, () =>
-                {
-                    if (slot.Job != null) _queue.Cancel(slot.Job);
-                    else if (slot.Supplement != null) ChartSupplementQueue.Cancel(slot.Supplement);
-                }, out var x, 16);
-                x.text = "X";
-                ((RectTransform) slot.Cancel.transform).TopRight(0, 1, 36, 27);
-
-                _queueSlots[i] = slot;
-            }
+            // The rest of the column
+            var queue = QolLayout.Rect("Queue", right).Fill(0, 416, 0, 0);
+            _queuePanel = ChartQueuePanel.Create(queue, Guard);
+            _queuePanel.Selected += OnQueueSelected;
         }
 
         private RowView CreateRow(RemoteChart chart)
@@ -987,22 +927,15 @@ namespace YARG.Menu.Downloads
             var shell = _results.AddCustomRow(ROW_HEIGHT, true);
             var rect = shell.Rect;
 
-            var progressRect = QolLayout.Rect("Progress", rect);
-            var progress = progressRect.gameObject.AddComponent<Image>();
-            progress.color = QolColors.WithAlpha(QolColors.Positive, 0.3f);
-            progress.raycastTarget = false;
-            progressRect.anchorMin = Vector2.zero;
-            progressRect.anchorMax = new Vector2(0f, 1f);
-            progressRect.offsetMin = Vector2.zero;
-            progressRect.offsetMax = Vector2.zero;
-
-            var row = new RowView { Chart = chart, Rect = rect, Progress = progressRect };
+            var row = new RowView { Chart = chart, Rect = rect, Progress = ChartQueuePanel.ProgressFill(rect) };
 
             row.Title = QolText.Create("Title", rect, QolTextStyle.Row, size: 25);
-            row.Title.rectTransform.Fill(24, 6, 330, 36);
+            // The boxes are higher than the lines look: a line that doesn't fit its box isn't drawn at all, and the
+            // fallback fonts (Japanese...) need more room than Barlow
+            row.Title.rectTransform.TopStrip(-4, 48, 24, 330);
 
             row.Sub = QolText.Create("Sub", rect, QolTextStyle.Caption, size: 19);
-            row.Sub.rectTransform.Fill(24, 38, 330, 6);
+            row.Sub.rectTransform.TopStrip(32, 38, 24, 330);
 
             row.Status = QolText.Create("Status", rect, QolTextStyle.Row, TextAlignmentOptions.MidlineRight, 20);
             row.Status.rectTransform.TopRight(150, 0, 170, ROW_HEIGHT);
@@ -1014,7 +947,11 @@ namespace YARG.Menu.Downloads
             row.Item = shell.Item;
             row.Item.ConfirmOnClick = false;
             row.Item.Confirmed = () => Guard(DownloadSelected);
-            row.Item.SelectedChanged = _ => UpdateRow(row);
+            row.Item.SelectedChanged = _ =>
+            {
+                // Rows are deselected once more when the menu is destroyed, after the game's colours are gone
+                if (isActiveAndEnabled) UpdateRow(row);
+            };
 
             _results.Commit(shell);
 
@@ -1349,7 +1286,7 @@ namespace YARG.Menu.Downloads
         {
             var chart = row.Chart;
 
-            row.Title.text = "<b>" + Plain(chart.Name) + "</b>   <alpha=#AA>" + Plain(chart.Artist);
+            row.Title.text = SongTitle(chart);
 
             var sb = new StringBuilder();
             if (ChartNaming.Clean(chart.Charter).Length > 0)
@@ -1367,7 +1304,7 @@ namespace YARG.Menu.Downloads
             }
             row.Sub.text = sb.ToString();
 
-            var job = _queue?.Find(chart);
+            var job = ChartDownloadQueue.Find(chart);
             float progress = 0f;
             string status = string.Empty;
             string action = null;
@@ -1449,10 +1386,10 @@ namespace YARG.Menu.Downloads
             _resultsGroup.SelectAt(index, SelectionOrigin.Mouse);
             SetFocus(Focus.Results);
 
-            var job = _queue.Find(row.Chart);
+            var job = ChartDownloadQueue.Find(row.Chart);
             if (job is { IsPending: true })
             {
-                _queue.Cancel(job);
+                ChartDownloadQueue.Remove(job);
             }
             else
             {
@@ -1479,8 +1416,8 @@ namespace YARG.Menu.Downloads
             string Or(string s) => ChartNaming.Clean(s).Length > 0 ? Plain(s) : unknown;
 
             var sb = new StringBuilder();
-            sb.Append("<size=30><b>").Append(Plain(chart.Name)).Append("</b></size>\n");
-            sb.Append("<size=24>").Append(Plain(chart.Artist)).Append("</size>\n");
+            sb.Append("<size=145%><b>").Append(Plain(chart.Name)).Append("</b></size>\n");
+            sb.Append("<size=115%>").Append(Plain(chart.Artist)).Append("</size>\n");
 
             string album = Or(chart.Album);
             if (ChartNaming.Clean(chart.Year).Length > 0)
@@ -1574,7 +1511,7 @@ namespace YARG.Menu.Downloads
             if (_downloadButton == null) return;
 
             var chart = SelectedChart;
-            var job = chart != null ? _queue?.Find(chart) : null;
+            var job = chart != null ? ChartDownloadQueue.Find(chart) : null;
 
             _downloadButton.interactable = chart != null;
 
@@ -1805,19 +1742,20 @@ namespace YARG.Menu.Downloads
             var chart = SelectedChart;
             if (chart == null) return;
 
-            if (_queue.Find(chart) is { State: ChartDownloadState.Done, NeedsManualExtraction: true } job &&
+            if (ChartDownloadQueue.Find(chart) is { State: ChartDownloadState.Done, NeedsManualExtraction: true } job &&
                 File.Exists(job.FinalPath))
             {
                 FileExplorerHelper.OpenToFile(job.FinalPath);
                 return;
             }
 
-            if (_queue.Find(chart) is { State: ChartDownloadState.Done } encrypted && encrypted.EncryptedCons.Count > 0)
+            if (ChartDownloadQueue.Find(chart) is { State: ChartDownloadState.Done } encrypted &&
+                encrypted.EncryptedCons.Count > 0)
             {
                 switch (EncryptedAction(encrypted))
                 {
                     case OnyxAction.Convert:
-                        _queue.Convert(encrypted);
+                        ChartDownloadQueue.Convert(encrypted);
                         break;
                     case OnyxAction.Locate:
                         LocateOnyx(encrypted);
@@ -1837,10 +1775,10 @@ namespace YARG.Menu.Downloads
             var chart = SelectedChart;
             if (chart == null) return;
 
-            var job = _queue.Find(chart);
+            var job = ChartDownloadQueue.Find(chart);
             if (job is { IsPending: true })
             {
-                _queue.Cancel(job);
+                ChartDownloadQueue.Remove(job);
             }
             else
             {
@@ -1850,11 +1788,11 @@ namespace YARG.Menu.Downloads
 
         private void DownloadSelected() => DownloadSelected(null);
 
-        /// <param name="queued">Gets the download job once it is queued (not called if the player backs out).</param>
-        private void DownloadSelected(Action<ChartDownloadJob> queued)
+        /// <param name="supplementAfter">See <see cref="ChartDownloadJob.SupplementAfter"/>.</param>
+        private void DownloadSelected((string Url, string Lyrics)? supplementAfter)
         {
             var chart = SelectedChart;
-            if (chart == null || _queue.Find(chart) is { IsPending: true })
+            if (chart == null || ChartDownloadQueue.Find(chart) is { IsPending: true })
             {
                 return;
             }
@@ -1868,21 +1806,21 @@ namespace YARG.Menu.Downloads
             if (string.IsNullOrEmpty(_folder) || !Directory.Exists(_folder))
             {
                 // No usable folder yet: pick one, then download
-                ShowFolderPicker(folder => Enqueue(chart, folder, queued));
+                ShowFolderPicker(folder => Enqueue(chart, folder, supplementAfter));
                 return;
             }
 
-            Enqueue(chart, _folder, queued);
+            Enqueue(chart, _folder, supplementAfter);
         }
 
-        private void Enqueue(RemoteChart chart, string folder, Action<ChartDownloadJob> queued = null)
+        private void Enqueue(RemoteChart chart, string folder, (string Url, string Lyrics)? supplementAfter)
         {
             // A .sng file, a CON file, an archive or (for zips) a folder, depending on what the source serves
             string target = ChartInstaller.GetTargetPath(chart, folder, chart.ExpectedKind);
             string fileName = Path.GetFileName(target);
             if (!ChartInstaller.TargetExists(target))
             {
-                queued?.Invoke(_queue.Enqueue(chart, folder));
+                ChartDownloadQueue.Enqueue(chart, folder, supplementAfter);
                 return;
             }
 
@@ -1894,31 +1832,20 @@ namespace YARG.Menu.Downloads
             dialog.AddDialogButton(KEY + "Replace", MenuData.Colors.ConfirmButton, () =>
             {
                 DialogManager.Instance.ClearDialog();
-                queued?.Invoke(_queue.Enqueue(chart, folder));
+                ChartDownloadQueue.Enqueue(chart, folder, supplementAfter);
             });
         }
 
         private void CancelSelected()
         {
             var chart = SelectedChart;
-            if (chart != null && _queue.Find(chart) is { IsPending: true } job)
+            if (chart != null && ChartDownloadQueue.Find(chart) is { IsPending: true } job)
             {
-                _queue.Cancel(job);
+                ChartDownloadQueue.Remove(job);
             }
         }
 
         #region Supplement
-
-        /// <summary>
-        /// Called by <see cref="ChartSupplementFeedback"/> when a run changed a chart: true if the menu is open
-        /// (it then rescans on leave, as after a download), false if the caller has to rescan.
-        /// </summary>
-        public static bool MarkLibraryChanged()
-        {
-            if (_instance == null || !_instance.isActiveAndEnabled) return false;
-            _instance._downloadedAny = true;
-            return true;
-        }
 
         /// <summary>Shows Download + Supplement (or Supplement, once downloaded) next to Download.</summary>
         private void UpdateSupplementButton(RemoteChart chart, ChartDownloadJob job, ref string state)
@@ -1929,7 +1856,8 @@ namespace YARG.Menu.Downloads
             _supplementButton.gameObject.SetActive(visible);
             if (!visible) return;
 
-            var run = job != null && _supplementOf.TryGetValue(job, out var r) ? r : null;
+            // One that was stopped and taken off the queue leaves nothing to report
+            var run = job?.Supplement is { State: SupplementState.Cancelled } ? null : job?.Supplement;
             _supplementLabel.text = Localize.Key(KEY + (done ? "Supplement.Again" : "Supplement.Button"));
             _supplementButton.interactable = run is not { IsPending: true };
             QolButton.SetColor(_supplementButton, _supplementLabel,
@@ -1937,7 +1865,7 @@ namespace YARG.Menu.Downloads
 
             if (run != null)
             {
-                state = ChartSupplementFeedback.StateText(run, IN_LIBRARY_COLOR, OTHER_CHART_COLOR, FAILED_COLOR);
+                state = ChartSupplementFeedback.StateText(run);
                 string detail = ChartSupplementFeedback.Detail(run);
                 if (detail.Length > 0) state += "\n<alpha=#99>" + Plain(detail);
             }
@@ -1960,13 +1888,13 @@ namespace YARG.Menu.Downloads
             {
                 // The selection may not have changed, but the job might have finished meanwhile
                 if (SelectedChart != chart) return;
-                if (_queue.Find(chart) is { IsPlayable: true } done)
+                if (ChartDownloadQueue.Find(chart) is { IsPlayable: true } done)
                 {
-                    StartSupplement(done, url, lyrics, false);
+                    ChartQueueSession.Supplement(done, url, lyrics, false);
                 }
                 else
                 {
-                    DownloadSelected(job => _supplementAfter[job] = (url, lyrics));
+                    DownloadSelected((url, lyrics));
                 }
             });
         }
@@ -2010,61 +1938,22 @@ namespace YARG.Menu.Downloads
             });
         }
 
-        /// <summary>A download installed: supplement it if the player asked to, or auto-supplement is on.</summary>
-        private void SupplementAfterDownload(ChartDownloadJob job)
-        {
-            bool asked = _supplementAfter.Remove(job, out var request);
-            if (!asked && !SettingsManager.Settings.AutoSupplementDownloads.Value) return;
-
-            StartSupplement(job, request.Url, request.Lyrics, !asked);
-        }
-
-        private void StartSupplement(ChartDownloadJob job, string url, string lyrics, bool automatic)
-        {
-            string name = ChartNaming.Clean(job.Chart.Name);
-            string chartPath = ChartSupplementer.FindChart(job.FinalPath);
-            if (chartPath == null)
-            {
-                // CON packages, archives left to extract, packs of several songs
-                if (!automatic)
-                {
-                    ToastManager.ToastWarning(Localize.KeyFormat(KEY + "Supplement.NotSupplementable", name));
-                }
-                return;
-            }
-
-            if (!ChartSupplementFeedback.IsSetUp)
-            {
-                if (!_warnedNoGenerator)
-                {
-                    _warnedNoGenerator = true;
-                    ToastManager.ToastWarning(Localize.Key(KEY + "Supplement.AutoNoGenerator"));
-                }
-                return;
-            }
-
-            string title = ChartNaming.Clean(job.Chart.Artist) + " - " + name;
-            _supplementOf[job] = ChartSupplementQueue.Enqueue(title, chartPath, url, lyrics, automatic);
-            UpdateDownloadButton();
-            RefreshQueuePanel();
-        }
-
         private void OnSupplementChanged(SupplementJob run)
         {
             UpdateDownloadButton();
-            RefreshQueuePanel();
         }
 
         #endregion
 
         private void OnJobChanged(ChartDownloadJob job)
         {
-            bool stateChanged = !_seenStates.TryGetValue(job, out var previous) || previous != job.State;
-            _seenStates[job] = job.State;
-
-            if (stateChanged)
+            if (!job.IsPending)
             {
-                OnJobStateChanged(job);
+                // Library marks of other rows for the same song change too
+                if (job.IsPlayable) _library.Add(job.Chart);
+                RefreshAllRows();
+                UpdateDetails();
+                return;
             }
 
             if (_rowsById.TryGetValue(job.Chart.Id, out var row) && ChartDownloadQueue.SameChart(row.Chart, job.Chart))
@@ -2075,157 +1964,6 @@ namespace YARG.Menu.Downloads
             if (ChartDownloadQueue.SameChart(SelectedChart, job.Chart))
             {
                 UpdateDownloadButton();
-            }
-
-            RefreshQueuePanel();
-        }
-
-        private void OnJobStateChanged(ChartDownloadJob job)
-        {
-            string name = ChartNaming.Clean(job.Chart.Name);
-            switch (job.State)
-            {
-                case ChartDownloadState.Done when job.NeedsManualExtraction:
-                    // YARG can't read .rar/.7z, and there's no extractor for them in the game
-                    RefreshAllRows();
-                    UpdateDetails();
-                    ToastManager.ToastWarning(Localize.KeyFormat(KEY + "ExtractToast", name,
-                        Path.GetFileName(job.FinalPath)));
-                    break;
-                case ChartDownloadState.Done when job.EncryptedCons.Count > 0:
-                    // A Rock Band package YARG's scan would skip ("unsupported encryption")
-                    RefreshAllRows();
-                    UpdateDetails();
-                    ToastManager.ToastWarning(Localize.KeyFormat(job.ConvertError != null
-                        ? KEY + "ConvertFailedToast"
-                        : KEY + "EncryptedToast", name, job.ConvertError ?? string.Empty));
-                    break;
-                case ChartDownloadState.Done:
-                    _downloadedAny = true;
-                    _library.Add(job.Chart);
-                    // Library marks of other rows for the same song change too
-                    RefreshAllRows();
-                    UpdateDetails();
-
-                    ToastManager.ToastSuccess(Localize.KeyFormat(job.Converted
-                        ? KEY + "ConvertedToast"
-                        : KEY + "DownloadedToast", name));
-                    if (!IsScannedFolder(job.Folder))
-                    {
-                        ToastManager.ToastWarning(Localize.KeyFormat(KEY + "NotInSongFolders", job.Folder));
-                    }
-                    SupplementAfterDownload(job);
-                    break;
-                case ChartDownloadState.Failed:
-                    ToastManager.ToastError(Localize.KeyFormat(KEY + "FailedToast", name, job.Error));
-                    break;
-            }
-
-            // A supplement asked for a download that didn't end playable
-            if (!job.IsPending && _supplementAfter.Remove(job) && job.State == ChartDownloadState.Done)
-            {
-                ToastManager.ToastWarning(Localize.KeyFormat(KEY + "Supplement.NotSupplementable", name));
-            }
-
-            // Forget jobs the queue no longer keeps
-            if (!job.IsPending)
-            {
-                var kept = new HashSet<ChartDownloadJob>(_queue.Jobs);
-                var stale = new List<ChartDownloadJob>();
-                foreach (var seen in _seenStates.Keys)
-                {
-                    if (!kept.Contains(seen)) stale.Add(seen);
-                }
-                foreach (var seen in stale)
-                {
-                    _seenStates.Remove(seen);
-                }
-            }
-        }
-
-        private void RefreshQueuePanel()
-        {
-            if (_queueTitle == null || _queue == null) return;
-
-            // Pending downloads, then supplement runs, in order; then the most recently finished of each
-            var shown = new List<ChartDownloadJob>(QUEUE_SLOTS);
-            var supplements = new List<SupplementJob>(QUEUE_SLOTS);
-            foreach (var job in _queue.Jobs)
-            {
-                if (job.IsPending && shown.Count < QUEUE_SLOTS) shown.Add(job);
-            }
-            foreach (var run in ChartSupplementQueue.Jobs)
-            {
-                if (run.IsPending && shown.Count + supplements.Count < QUEUE_SLOTS) supplements.Add(run);
-            }
-            for (int i = ChartSupplementQueue.Jobs.Count - 1; i >= 0 && shown.Count + supplements.Count < QUEUE_SLOTS; i--)
-            {
-                var run = ChartSupplementQueue.Jobs[i];
-                if (!run.IsPending && run.State != SupplementState.Cancelled) supplements.Add(run);
-            }
-            for (int i = _queue.Jobs.Count - 1; i >= 0 && shown.Count + supplements.Count < QUEUE_SLOTS; i--)
-            {
-                var job = _queue.Jobs[i];
-                if (!job.IsPending && job.State != ChartDownloadState.Cancelled) shown.Add(job);
-            }
-
-            int pending = _queue.PendingCount + ChartSupplementQueue.PendingCount;
-            _queueTitle.text = pending > 0
-                ? Localize.KeyFormat(KEY + "QueueTitleCount", pending)
-                : Localize.Key(KEY + "QueueTitle");
-
-            // Downloads first (pending ones lead the list), then the supplement runs
-            int pendingDownloads = 0;
-            foreach (var job in shown)
-            {
-                if (job.IsPending) pendingDownloads++;
-            }
-            var finishedDownloads = shown.GetRange(pendingDownloads, shown.Count - pendingDownloads);
-            shown.RemoveRange(pendingDownloads, shown.Count - pendingDownloads);
-
-            for (int i = 0; i < QUEUE_SLOTS; i++)
-            {
-                var slot = _queueSlots[i];
-                int s = i - shown.Count;
-                int f = s - supplements.Count;
-                var job = i < shown.Count ? shown[i] : f >= 0 && f < finishedDownloads.Count ? finishedDownloads[f] : null;
-                var run = s >= 0 && s < supplements.Count ? supplements[s] : null;
-                slot.Job = job;
-                slot.Supplement = run;
-
-                if (run != null)
-                {
-                    string runState = ChartSupplementFeedback.StateText(run, IN_LIBRARY_COLOR, OTHER_CHART_COLOR,
-                        FAILED_COLOR);
-                    string detail = ChartSupplementFeedback.Detail(run);
-                    slot.Text.text = "<b>" + runState + "</b>   " + Plain(run.Title) +
-                        (detail.Length > 0 ? "   <alpha=#99>" + Plain(detail) : string.Empty);
-                    slot.Cancel.gameObject.SetActive(run.IsPending);
-                    continue;
-                }
-
-                if (job == null)
-                {
-                    slot.Cancel.gameObject.SetActive(false);
-                    slot.Text.text = i == 0 && shown.Count + supplements.Count + finishedDownloads.Count == 0
-                        ? "<alpha=#99>" + Localize.Key(KEY + "QueueEmpty")
-                        : string.Empty;
-                    continue;
-                }
-
-                string state = job.State switch
-                {
-                    ChartDownloadState.Queued      => Localize.Key(KEY + "Queued"),
-                    ChartDownloadState.Downloading => Localize.Percent(job.Progress),
-                    ChartDownloadState.Converting  => Localize.Key(KEY + "Converting"),
-                    ChartDownloadState.Done when DoneStatus(job) is { } attention => attention,
-                    ChartDownloadState.Done        => $"<color={IN_LIBRARY_COLOR}>" + Localize.Key(KEY + "Downloaded") + "</color>",
-                    ChartDownloadState.Failed      => $"<color={FAILED_COLOR}>" + Localize.Key(KEY + "Failed") + "</color>",
-                    _                              => Localize.Key(KEY + "Cancelled"),
-                };
-
-                slot.Text.text = "<b>" + state + "</b>   " + Plain(job.Chart.Artist) + " - " + Plain(job.Chart.Name);
-                slot.Cancel.gameObject.SetActive(job.IsPending);
             }
         }
 
@@ -2276,7 +2014,7 @@ namespace YARG.Menu.Downloads
             }
 
             string text = Localize.KeyFormat(KEY + "SaveTo", "<b><noparse>" + _folder + "</noparse></b>");
-            if (!IsScannedFolder(_folder))
+            if (!ChartQueueSession.IsScannedFolder(_folder))
             {
                 text += $"\n<size=85%><color={OTHER_CHART_COLOR}>" + Localize.Key(KEY + "NotScanned") +
                     "</color></size>";
@@ -2351,52 +2089,23 @@ namespace YARG.Menu.Downloads
             return result;
         }
 
-        private static bool IsScannedFolder(string folder)
-        {
-            var roots = new List<string>(SettingsManager.Settings.SongFolders);
-            if (!string.IsNullOrEmpty(PathHelper.SetlistPath))
-            {
-                roots.Add(PathHelper.SetlistPath);
-            }
-
-            string target = NormalizeDir(folder);
-            foreach (string root in roots)
-            {
-                if (string.IsNullOrWhiteSpace(root)) continue;
-                string normalizedRoot = NormalizeDir(root);
-                if (normalizedRoot != null && target != null &&
-                    target.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        private static string NormalizeDir(string path)
-        {
-            try
-            {
-                return Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-                    + Path.DirectorySeparatorChar;
-            }
-            catch (Exception)
-            {
-                return null;
-            }
-        }
-
         private static bool PathsEqual(string a, string b)
         {
             if (string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(b)) return false;
-            return string.Equals(NormalizeDir(a), NormalizeDir(b), StringComparison.OrdinalIgnoreCase);
+            return string.Equals(ChartQueueSession.NormalizeFolder(a), ChartQueueSession.NormalizeFolder(b),
+                StringComparison.OrdinalIgnoreCase);
         }
 
         #endregion
 
+        /// <summary>A list row's heading: the song, then the artist, dim.</summary>
+        internal static string SongTitle(RemoteChart chart)
+        {
+            return Plain(chart.Name) + "   <alpha=#AA>" + Plain(chart.Artist);
+        }
+
         /// <summary>Remote text, with its rich text tags removed and the rest shown literally.</summary>
-        private static string Plain(string s)
+        internal static string Plain(string s)
         {
             return "<noparse>" + ChartNaming.Clean(s).Replace("</noparse>", string.Empty) + "</noparse>";
         }

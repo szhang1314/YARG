@@ -18,8 +18,10 @@ namespace YARG.Downloads
 
     public sealed class SupplementJob
     {
-        /// <summary>"Artist - Song", for the queue panel and toasts.</summary>
-        public string Title { get; }
+        /// <summary>The download whose chart it is.</summary>
+        public ChartDownloadJob Download { get; }
+        /// <summary>"Artist - Song", for toasts.</summary>
+        public string Title => ChartNaming.Clean(Download.Chart.Artist) + " - " + ChartNaming.Clean(Download.Chart.Name);
         /// <summary>The .sng file or chart folder being supplemented.</summary>
         public string ChartPath { get; }
         public string AudioUrl { get; }
@@ -37,13 +39,19 @@ namespace YARG.Downloads
         /// <summary>Why it failed, when <see cref="State"/> is Failed.</summary>
         public string Error { get; internal set; }
 
-        public bool IsPending => State is SupplementState.Queued or SupplementState.Running;
+        /// <summary>The player took it off the queue. A running one goes once the script has been stopped.</summary>
+        public bool Removed { get; internal set; }
 
+        /// <summary>Waiting or running.</summary>
+        public bool IsPending => !Removed && State is SupplementState.Queued or SupplementState.Running;
+
+        /// <summary>Set while it runs.</summary>
         internal CancellationTokenSource Cancellation;
 
-        internal SupplementJob(string title, string chartPath, string audioUrl, string lyrics, bool automatic)
+        internal SupplementJob(ChartDownloadJob download, string chartPath, string audioUrl, string lyrics,
+            bool automatic)
         {
-            Title = title;
+            Download = download;
             ChartPath = chartPath;
             AudioUrl = audioUrl;
             Lyrics = lyrics;
@@ -63,19 +71,46 @@ namespace YARG.Downloads
         private const int KEEP_FINISHED = 20;
 
         private static readonly List<SupplementJob> _jobs = new();
-        private static bool _running;
+        private static bool _paused;
 
-        /// <summary>A job was added, changed state or made progress. Always raised on the main thread.</summary>
+        /// <summary>A job was added, changed state, made progress or was removed. Raised on the main thread.</summary>
         public static event Action<SupplementJob> JobChanged;
 
-        /// <summary>A run changed a chart file (the song library needs a rescan). Raised on the main thread.</summary>
-        public static event Action<SupplementJob> ChartWritten;
+        /// <summary>A run came to its end, Done or Failed (not when it was stopped). Raised on the main thread.</summary>
+        public static event Action<SupplementJob> Finished;
 
         /// <summary>Resolves the player's generator checkout and Python when a job starts (null: not set up).</summary>
         public static Func<(string Python, string Generator)> Locate;
 
         public static IReadOnlyList<SupplementJob> Jobs => _jobs;
 
+        /// <summary>A job is running, or being stopped.</summary>
+        public static bool IsRunning { get; private set; }
+
+        /// <summary>
+        /// While set, nothing starts. Setting it stops the running script; its job waits again in its old place and
+        /// starts over once the queue goes on (the script writes the chart only at its very end).
+        /// </summary>
+        public static bool Paused
+        {
+            get => _paused;
+            set
+            {
+                if (_paused == value) return;
+                _paused = value;
+
+                if (value)
+                {
+                    _jobs.Find(j => j.Cancellation != null)?.Cancellation.Cancel();
+                }
+                else
+                {
+                    Start();
+                }
+            }
+        }
+
+        /// <summary>Jobs waiting or running.</summary>
         public static int PendingCount
         {
             get
@@ -99,63 +134,82 @@ namespace YARG.Downloads
             return null;
         }
 
-        /// <summary>Queues a run; returns the pending one instead if this chart is already queued or running.</summary>
-        public static SupplementJob Enqueue(string title, string chartPath, string audioUrl, string lyrics,
+        /// <summary>
+        /// Queues a run on the chart of <paramref name="download"/>, installed at <paramref name="chartPath"/>, unless
+        /// that chart is already queued or running.
+        /// </summary>
+        public static void Enqueue(ChartDownloadJob download, string chartPath, string audioUrl, string lyrics,
             bool automatic)
         {
-            if (Find(chartPath) is { IsPending: true } existing)
+            var existing = Find(chartPath);
+            if (existing is { IsPending: true })
             {
-                return existing;
+                download.Supplement = existing;
+                return;
             }
 
-            var job = new SupplementJob(title, chartPath, audioUrl, lyrics, automatic);
+            // One row per chart: a new run replaces the finished one in the list
+            if (existing != null) Remove(existing);
+
+            var job = new SupplementJob(download, chartPath, audioUrl, lyrics, automatic);
+            download.Supplement = job;
             _jobs.Add(job);
             TrimFinished();
             JobChanged?.Invoke(job);
-
-            if (!_running)
-            {
-                Run().Forget();
-            }
-            return job;
+            Start();
         }
 
-        public static void Cancel(SupplementJob job)
+        /// <summary>
+        /// Takes a job off the queue, whatever its state: a waiting one is dropped, a running one stopped first (the
+        /// chart stays as it was), a finished one only leaves the list.
+        /// </summary>
+        public static void Remove(SupplementJob job)
         {
-            switch (job.State)
+            if (job.Removed) return;
+            job.Removed = true;
+
+            if (job.Cancellation != null)
             {
-                case SupplementState.Queued:
-                    job.State = SupplementState.Cancelled;
-                    JobChanged?.Invoke(job);
-                    break;
-                case SupplementState.Running:
-                    // Run() reports it once the script has been stopped
-                    job.Cancellation?.Cancel();
-                    break;
+                // RunJob() ends it once the script has been stopped
+                job.Cancellation.Cancel();
+            }
+            else
+            {
+                if (job.State == SupplementState.Queued) job.State = SupplementState.Cancelled;
+                _jobs.Remove(job);
+            }
+
+            JobChanged?.Invoke(job);
+        }
+
+        private static void Start()
+        {
+            if (!IsRunning && !_paused)
+            {
+                Run().Forget();
             }
         }
 
         private static async UniTaskVoid Run()
         {
-            _running = true;
+            IsRunning = true;
             try
             {
-                while (true)
+                while (!_paused && _jobs.Find(j => j.State == SupplementState.Queued) is { } job)
                 {
-                    var job = _jobs.Find(j => j.State == SupplementState.Queued);
-                    if (job == null) break;
                     await RunJob(job);
                 }
             }
             finally
             {
-                _running = false;
+                IsRunning = false;
             }
         }
 
         private static async UniTask RunJob(SupplementJob job)
         {
             using var cts = new CancellationTokenSource();
+            bool stopped = false;
             job.Cancellation = cts;
             job.State = SupplementState.Running;
             job.Progress = 0f;
@@ -184,11 +238,11 @@ namespace YARG.Downloads
                     Interlocked.Exchange(ref dirty, 1);
                 }
 
+                // Only Run itself looks at the token: a run that finished after all must count as finished
                 var token = cts.Token;
                 var task = UniTask.RunOnThreadPool(
                     () => ChartSupplementer.Run(python, generator, job.ChartPath, job.AudioUrl, job.Lyrics, OnEvent,
-                        token),
-                    cancellationToken: token);
+                        token));
 
                 // Poll on the main thread so listeners never see a worker thread
                 var awaiter = task.GetAwaiter();
@@ -214,7 +268,9 @@ namespace YARG.Downloads
             }
             catch (OperationCanceledException)
             {
-                job.State = SupplementState.Cancelled;
+                // Taken off the queue, or the queue was paused: then it waits again
+                stopped = true;
+                job.State = job.Removed ? SupplementState.Cancelled : SupplementState.Queued;
             }
             catch (Exception ex)
             {
@@ -230,11 +286,9 @@ namespace YARG.Downloads
                 job.Cancellation = null;
             }
 
+            if (job.Removed) _jobs.Remove(job);
             JobChanged?.Invoke(job);
-            if (job.State == SupplementState.Done && job.Outcome is { Written: true })
-            {
-                ChartWritten?.Invoke(job);
-            }
+            if (!stopped) Finished?.Invoke(job);
         }
 
         private static void TrimFinished()

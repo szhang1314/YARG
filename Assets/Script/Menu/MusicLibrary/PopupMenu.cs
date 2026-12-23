@@ -156,13 +156,8 @@ namespace YARG.Menu.MusicLibrary
             CreateItem("DownloadSongs", () =>
             {
                 // Close the popup first; the downloads menu covers the library until it is left
-                var library = _musicLibrary;
                 gameObject.SetActive(false);
-                ChartDownloadMenu.Open(() =>
-                {
-                    library.RefreshSongs();
-                    return UniTask.CompletedTask;
-                });
+                ChartDownloadMenu.Open();
             });
 
             // QoL: practice history per section, from the Practice library

@@ -247,6 +247,17 @@ namespace YARG.Menu.QolKit
             return go;
         }
 
+        /// <summary>Removes the last row (for a list that keeps its rows and changes what they show).</summary>
+        public void RemoveLast()
+        {
+            var row = _rows[^1];
+            _rows.RemoveAt(_rows.Count - 1);
+            if (row.Item != null) Group.RemoveNavigatable(row.Item);
+            // Gone from the layout at once; destroyed at the end of the frame
+            row.Rect.gameObject.SetActive(false);
+            UnityEngine.Object.Destroy(row.Rect.gameObject);
+        }
+
         /// <summary>Removes every row.</summary>
         public void Clear()
         {

@@ -149,7 +149,7 @@ upright now, left of the needle. It shows only the note being sung ("F#4", green
 
 ### qol/supplement-charts (based on qol/all)
 
-**Download + Supplement: a downloaded chart gets the parts it's missing (vocals, drums, bass) from the
+**Download + Supplement: a downloaded chart gets the parts it's missing (vocals, drums, bass, keys) from the
 rhythm_game_generator, run as a separate background program.** The generator lives outside the game (Python + GPU
 models, branch `supplement` of the generator repo); YARG only runs its `scripts/supplement_chart.py`, the same
 "run the player's program" pattern as Onyx. Hand-charted parts are never touched: new tracks are appended to
@@ -167,32 +167,48 @@ cannot hold sung notes, so once vocals were made it becomes a `notes.mid` that p
 - **First use** asks for the generator folder (the one with `scripts/supplement_chart.py`), saved as the hidden
   setting `SupplementGeneratorPath`. Python is the generator's `.venv` unless `SupplementPythonPath` is set in
   settings.json.
-- **Settings > Song Manager > Chart Generator > Auto-Supplement Downloads** (default **OFF**): supplement every
+- **Settings > Song Manager > Download Songs > Auto-Supplement Downloads** (default **OFF**): supplement every
   download that installs playable (.sng or a chart folder; CON packages and archives left to extract are skipped).
   Off by default because it needs the external generator installed, and each song is minutes of GPU work.
-- **One run at a time, for the whole game:** `ChartSupplementQueue` is global (it outlives the menu; leaving Download
-  Songs doesn't cancel supplements) and runs one script at a time, on a worker thread at below-normal priority. The
-  generator also holds a machine-wide lock, runs every part in its own process so its memory is freed at once, and waits
-  (shown in the queue row) until enough memory is free. Only an hour without any output counts as a hang. Cancel (the queue row's X) kills the script and its child processes.
-- **Progress:** supplement runs share the Download Queue panel (`Supplementing 40%  Artist - Song  generating
-  drums`); the details panel shows the selected chart's run. Each finished run toasts its summary: parts added,
-  parts skipped with the generator's reason (bass below its 0.30 confidence gate, no drum stem, keys has no
-  charter...), parts already charted, and whether the YouTube audio was used.
-- **Library refresh:** a run that changed a chart marks Download Songs (it rescans on leave, as after downloads);
-  if the menu is closed, the normal scan runs once the game is idle in the main menu or the music library (never
-  during a song, a dialog or the loading screen) and no other supplement is queued.
+- **One run at a time, for the whole game:** `ChartSupplementQueue` runs one script at a time, on a worker thread at
+  below-normal priority. The generator also holds a machine-wide lock, runs every part in its own process so its memory
+  is freed at once, and waits (shown in the queue row) until enough memory is free. Only an hour without any output
+  counts as a hang.
+- **The download queue belongs to the game, not to the menu.** Downloads and supplement runs wait in one list in the
+  details column of Download Songs, which shows every job and scrolls. **Run in Background** (in the list's header and in
+  Settings > Song Manager > Download Songs; default **ON**) decides what happens when the menu is left:
+  - ON: everything goes on, also during a song, with the same toasts and the supplement that follows a download.
+  - OFF: the queue pauses, and a toast says how many are left. What is running is stopped and waits in its old place;
+    opening Download Songs again lets everything go on in the same order.
+  - One rule for both, `ChartQueueSession.ApplyBackgroundSetting`: the queue works while the menu is open or the switch
+    is on. There is no "leaving cancels your downloads" dialog any more.
+- **Every row can be taken off the list**, whatever its state, with its X or with Green on it. The queue is the third
+  area of the menu: Blue goes Results > Filters > Queue. A waiting job is dropped, a running one stopped first (a chart
+  is only written at the very end of a run, so a stopped one leaves it as it was), a finished or failed one only leaves
+  the list: files stay, and the chart keeps its library mark and its Supplement button. A download takes the supplement
+  that was to follow it along. Each chart has one row: Retry and Download Again replace the finished one.
+- **Nothing outlives the game:** `ChartProcesses` keeps track of the outside programs (the generator, Onyx, bsdtar) and
+  stops them and their children when the game closes. The waiting list itself isn't kept over a restart.
+- **Progress:** the row shows the state and a second line (the generator's current step, its report, the reason a
+  download failed, else charter and source); the details panel shows the selected chart's run. Each finished run toasts
+  its summary: parts added, parts skipped with the generator's reason (bass below its 0.30 confidence gate, no drum
+  stem...), parts already charted, and whether the YouTube audio was used.
+- **Library refresh:** once the menu is closed and the game is idle in the main menu or the music library (never during a
+  song, a dialog or the loading screen), one normal scan picks up what changed. New songs wait for the downloads still
+  running, changed charts for all supplement runs.
 
-Not verified in the Unity editor or a build: the game code was compiled with Unity's own compiler and references
-(the Assembly-CSharp response file), and `ChartSupplementer` (process runner, JSON-line parsing, chart lookup,
-cancel killing the child process) was checked with an external .NET harness against the real script. The popup's
-look and the button layout are untested on screen.
+Checked in the running game (a test build on a scratch data folder, driven by a script, with stand-ins for the
+generator and Onyx): taking waiting, running, finished and failed rows off with the mouse and with a controller; leaving
+with the switch on and off, also into a song and back; the switch over a restart and from Settings; closing the game in
+the middle of a run (no process stays) and of a conversion; and that a stopped run leaves the chart byte for byte as it
+was. `ChartSupplementer` was also checked with an external .NET harness against the real script.
 
 Files: `Assets/Script/Downloads/ChartSupplementer.cs` (runs the script, parses its JSON lines, pure C#),
-`Assets/Script/Downloads/ChartSupplementQueue.cs` (global one-at-a-time queue),
-`Assets/Script/Menu/Downloads/ChartSupplementFeedback.cs` (settings lookup, toasts, idle rescan),
-`Assets/Script/Menu/Downloads/SupplementPopup.cs` (the popup, QoL kit), `ChartDownloadMenu.cs` (button, queue rows,
-supplement after download), `MenuManager.cs` (`CurrentMenu`), `SettingsManager*.cs` (toggle and two hidden paths),
-`en-US.json`.
+`ChartSupplementQueue.cs` and `ChartDownloadQueue.cs` (one job at a time each, for the whole session), `ChartProcesses.cs`
+(the outside programs), `Assets/Script/Menu/Downloads/ChartQueueSession.cs` (the background rule, toasts, supplement after
+download, library rescan), `ChartQueuePanel.cs` (the list), `ChartSupplementFeedback.cs` (state and report texts, settings
+lookup), `SupplementPopup.cs` (the popup, in the game's own dialog frame: `QolKit/QolDialog.cs`), `ChartDownloadMenu.cs`
+(button, focus), `MenuManager.cs` (`CurrentMenu`), `SettingsManager*.cs` (two toggles and two hidden paths), `en-US.json`.
 
 ### qol/download-formats (based on qol/all)
 
@@ -278,8 +294,9 @@ piece logs once and falls back to a plain equivalent.
 |---|---|---|
 | `QolScreen` | `Create(name, Menu? menu, sortingOrder?)` → inactive host; `Header`, `Body` (between the 160 px header and the 75 px help bar), `Register()`, `Split(out listArea, out QolPanel sidebar, width = 725, sidebarHeader)` (also static `Split(area, …)`) | Profiles list's canvas + scaler |
 | `QolHeader` | `Create(parent)`; `SetTitle(title, subtitle?)` (single / double header); `SetTabs(IReadOnlyList<QolTab>, selectedId)` (null hides the strip); `ShowTab(id)` (no event); `StepTab(dir)`; `TabChanged`, `Back`; `SelectedTab`, `HasTabs` | History's header (HeaderTabs, red back button, gradients) |
-| `QolList` | `Create(name, parent)`; `AddRow(text, detail?, height = 64, confirmOnClick)`, `AddLabel`, `AddSection(text)`, `AddCustomRow(height, navigatable)` + `Commit(row, navigate = true)`; `Clear()`, `SelectedRow`, `SelectedIndex`, `Select(i)`, `ScrollTo`; `SelectionChanged` (keyboard/controller selection scrolls into view) | Profiles list's ScrollView; profile row (background, 2 px border, SelectionGradient highlight); list header |
+| `QolList` | `Create(name, parent)`; `AddRow(text, detail?, height = 64, confirmOnClick)`, `AddLabel`, `AddSection(text)`, `AddCustomRow(height, navigatable)` + `Commit(row, navigate = true)`; `Clear()`, `RemoveLast()`, `SelectedRow`, `SelectedIndex`, `Select(i)`, `ScrollTo`; `SelectionChanged` (keyboard/controller selection scrolls into view) | Profiles list's ScrollView; profile row (background, 2 px border, SelectionGradient highlight); list header |
 | `QolPanel` | `Create(name, parent, header = true, headerHeight = 90)` → `Rect`, `Body`, `Title`; `Strip(name, parent)`; `ListBackground(name, parent)` | Profiles sidebar art + its header strip; list background |
+| `QolDialog` | `Create(name, parent)` → `Title`, `Content` (1220 x 405); `AddButton(name, text, color, onClick)` | the message dialog: tint, frame, title, button row |
 | `QolButton` | `Create(name, parent, background, onClick, out label, fontSize?)`; `CreateChip(name, parent, out label, fontSize?)` → `QolNavItem`; `SetColor(button, label, bg)` | the sidebar's Edit Profile round button |
 | `QolInput` | `Create(name, parent, placeholder, fontSize?)` | Settings search field |
 | `QolNavItem` | `Confirmed`, `Adjusted(dir)`, `SelectedChanged`, `ConfirmOnClick` | (was `DownloadNavItem`) |
@@ -287,7 +304,7 @@ piece logs once and falls back to a plain equivalent.
 | `QolColors` | `Text, Dim, Disabled, Section, Accent, Highlight, Positive, Negative, Warning, ButtonPrimary/Secondary/Cancel/Dark/Disabled`; `Faint(a)`, `WithAlpha`, `Hex`, `Tint`, `TextOn(bg)` | every value is read through the `MenuData.Colors` getter, which returns `MenuSkinManager.ApplyColors(_colors)`, so menu skins apply (verified: nothing reads `_colors` directly, and no hard-coded colour is left in the migrated screens' chrome) |
 | `QolListScreen` | base MonoBehaviour: `Create<T>(menu, name, sidebarWidth)`; `Build()`, `Back()`, `AddEntries`, `OnSelectionChanged`, `OnTabChanged`, `LeftRightSwitchesTabs`; helpers `SetTitle`, `AddHeading/AddLabel/AddRow`, `RebuildScheme` (Green/Red/Up/Down; Left/Right = tabs or Change) | screen + list + side panel + hint caption |
 
-Dialogs stay `DialogManager`; overlays stay `PopupMenu`.
+Dialogs stay `DialogManager` (`QolDialog` is for popups with fields no stock dialog has); overlays stay `PopupMenu`.
 
 #### Audit (before → after), against stock Profiles list / History / Music Library / Settings
 
@@ -302,7 +319,7 @@ Dialogs stay `DialogManager`; overlays stay `PopupMenu`.
 
 **Couldn't match stock exactly:** dense lists use 64 px rows (the stock row is 98) with the Row font at 0.85 so long
 lists fit; Pitch Practice's setup rows stay custom (centred value with clickable < > arrows); the Downloads
-details pane and download queue keep their own layout inside a stock sidebar; Controls keeps its stock
+details pane keeps its own layout inside a stock sidebar, its queue is a kit list with 48 px rows; Controls keeps its stock
 prefab body, and the injected Players header replaces its `GenericHeader` at runtime; the lane, graph and progress
 bars keep their own drawing.
 
@@ -810,7 +827,8 @@ Charts come from the Encore index (enchor.us), the same one the open-source down
   Charter in *Search In* for them to apply (the status line says so otherwise).
 - **Navigation:** keyboard, controller and mouse, with the help bar. Results: Green = Download, Red = Back,
   Yellow = Search box, Blue = Filters, Orange = Change Folder, Select = Cancel Download, Up/Down = move. Filters:
-  Green/Right = next value, Left = previous, Blue/Red = back to results. While typing, menu keys are disabled.
+  Green/Right = next value, Left = previous, Blue = the queue, Red = back to results. Queue: Green = Remove (on the
+  switch: Change), Up/Down = move, Blue/Red = back to results. While typing, menu keys are disabled.
 - **Already in library:** marked `IN LIBRARY` (same artist + song + charter) or `OTHER CHART IN LIBRARY` (same artist
   + song). This is a name match: YARG's song hash is a SHA-1 of the notes file and Encore's `md5` is a different 16-byte
   hash (it isn't even the MD5 of the .sng), so hashes can't be compared. Case, accents, punctuation and rich text
@@ -819,12 +837,12 @@ Charts come from the Encore index (enchor.us), the same one the open-source down
   the first song folder. *Change Folder* (Orange) lists your song folders and *Browse...* (YARG's folder browser); a
   folder outside your song folders is flagged. With no folder yet, Download asks for one first.
 - **Download queue:** downloads run one at a time in order; each can be cancelled from its row, the details panel, the
-  queue panel or with Select. The `.sng` is downloaded to `<name>.sng.part`, checked (HTTP 200, Content-Length
-  matches, `SNGPKG` header), then moved to `Artist - Name (Charter).sng`. If that file exists you're asked before it's
-  replaced. Charts with a video background are fetched as `_novideo`. Leaving with downloads pending asks first.
-- **Library refresh:** when you leave the menu after at least one download, YARG runs the normal full song scan
-  (from the main menu; from the music library, the library refresh). The scan reuses cached entries, so only new
-  files are parsed.
+  queue list or with Select. What leaving the menu does: *Run in Background* under qol/supplement-charts. The `.sng`
+  is downloaded to `<name>.sng.part`, checked (HTTP 200, Content-Length matches, `SNGPKG` header), then moved to
+  `Artist - Name (Charter).sng`. If that file exists you're asked before it's replaced. Charts with a video background
+  are fetched as `_novideo`.
+- **Library refresh:** once the menu is left and no download is running, YARG runs the normal full song scan (from the
+  main menu; from the music library, the library refresh). The scan reuses cached entries, so only new files are parsed.
 - **Politeness:** plain `User-Agent: YARG-QoL-Fork`, `source: "api"` (we never claim to be Bridge or the website).
   One search at a time (a new one cancels the old), one download at a time, album art only for a selection that
   has rested 0.35 s (cached), nothing prefetched, and retries limited to 2 (2 s and 4 s backoff).

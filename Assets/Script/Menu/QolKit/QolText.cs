@@ -121,6 +121,8 @@ namespace YARG.Menu.QolKit
             text.overflowMode = TextOverflowModes.Ellipsis;
             text.raycastTarget = false;
             text.richText = true;
+            // Shown as it is: "C:\new" is a folder, not a line break
+            text.parseCtrlCharacters = false;
             text.alignment = alignment;
             Apply(text, style, size);
             return text;

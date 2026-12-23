@@ -360,7 +360,9 @@
             "RangesIgnored": "Difficulty and length filters only apply when \"Search In\" is Song, Artist or Charter (or the search is empty).",
             "Filters": "Filters",
             "Results": "Results",
+            "Queue": "Queue",
             "ChangeFilter": "Change",
+            "Remove": "Remove",
             "Any": "Any",
             "FilterInstrument": "Instrument: {0}",
             "FilterMinDifficulty": "Min Difficulty: {0}",
@@ -502,16 +504,14 @@
             "ExistsTitle": "File Already Exists",
             "ExistsMessage": "{0} is already in that folder. Replace it?",
             "Replace": "Replace",
-            "LeaveTitle": "Downloads In Progress",
-            "LeaveMessage": "{0} download(s) haven't finished. Leaving cancels them.",
-            "Stay": "Stay",
-            "CancelAndLeave": "Cancel and Leave",
+            "RunInBackground": "Run in Background: {0}",
+            "PausedToast": "Download queue paused, {0} left. It goes on when you open Download Songs again.",
             "RescanFailed": "Couldn't rescan songs: {0}",
             "Supplement": {
                 "Button": "Download + Supplement",
                 "Again": "Supplement",
                 "Title": "Download + Supplement: {0}",
-                "Intro": "After the download, the chart generator adds the parts this chart is missing (vocals and drums, plus bass and keys when it's confident). Hand-charted parts keep playing the same, and the original file is kept next to it as .orig. It runs in the background, one song at a time, waits while memory is low, and keeps going if you leave this menu.",
+                "Intro": "After the download, the chart generator adds the parts this chart is missing (vocals and drums, plus bass and keys when it's confident). Hand-charted parts keep playing the same, and the original file is kept next to it as .orig. Songs are done one at a time and wait while memory is low. With Run in Background on, they go on after you leave this menu.",
                 "UrlLabel": "YouTube URL (optional): better audio for the generator. It is lined up with the chart's audio first and only used if it matches.",
                 "UrlPlaceholder": "https://www.youtube.com/watch?v=...",
                 "LyricsLabel": "Lyrics (optional, plain text or LRC). Empty: the chart's own lyrics, else looked up online.",
@@ -527,6 +527,7 @@
                 "NotSupplementable": "{0} can't be supplemented (only .sng files and chart folders can).",
                 "AutoNoGenerator": "Auto-supplement is on, but the chart generator isn't set up. Use Download + Supplement once to choose its folder.",
                 "Queued": "Supplement queued",
+                "Follows": "then supplement",
                 "Running": "Supplementing {0}",
                 "Done": "Supplemented",
                 "Nothing": "Nothing added",
@@ -1451,7 +1452,7 @@
             "MusicLibrary": "Music Library",
             "PlayAShow": "Play A Show",
             "ScanningOptions": "Scanning Options",
-            "ChartSupplement": "Chart Generator",
+            "ChartSupplement": "Download Songs",
             "RB3E": "RB3E Settings",
             "Customization": "Buffer Customization",
             "StageKitDMXChannels": "Basic DMX Channels",
@@ -1481,7 +1482,11 @@
         "Setting": {
             "AutoSupplementDownloads": {
                 "Name": "Auto-Supplement Downloads",
-                "Description": "After a chart download installs, run the external chart generator (rhythm_game_generator) to add the parts the chart is missing: vocals, drums, and bass when it's confident. Hand-charted parts are never changed. Needs the generator set up (Download + Supplement in Download Songs asks for its folder). Each song takes a few minutes of GPU work in the background, one at a time."
+                "Description": "After each download, the chart generator adds missing parts: vocals, drums, and bass or keys when it's confident. Download + Supplement sets it up."
+            },
+            "DownloadInBackground": {
+                "Name": "Run in Background",
+                "Description": "Downloads and supplements go on after you leave Download Songs, also while you play. When off, leaving that menu pauses the queue until you open it again."
             },
             "AllowDuplicateSongs": {
                 "Name": "Allow Duplicate Songs",

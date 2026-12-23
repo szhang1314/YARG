@@ -24,7 +24,7 @@ namespace YARG.Menu.Downloads
 
         public bool Available => _rings.Count == SLOTS;
 
-        /// <summary>Two rows of five rings filling <paramref name="parent"/>; does nothing without the stock ring.</summary>
+        /// <summary>The rings in one row, from the left of <paramref name="parent"/>; none without the stock ring.</summary>
         public static DownloadDifficultyRings Create(RectTransform parent)
         {
             var rings = new DownloadDifficultyRings();
@@ -34,34 +34,26 @@ namespace YARG.Menu.Downloads
                 return rings;
             }
 
-            for (int row = 0; row < 2; row++)
+            var layout = parent.gameObject.AddComponent<HorizontalLayoutGroup>();
+            layout.childAlignment = TextAnchor.MiddleLeft;
+            layout.spacing = 8f;
+            layout.childControlWidth = layout.childControlHeight = false;
+            layout.childForceExpandWidth = layout.childForceExpandHeight = false;
+
+            for (int i = 0; i < SLOTS; i++)
             {
-                var rowRect = QolLayout.Rect(row == 0 ? "Top Rings" : "Bottom Rings", parent);
-                rowRect.anchorMin = new Vector2(0f, row == 0 ? 0.5f : 0f);
-                rowRect.anchorMax = new Vector2(1f, row == 0 ? 1f : 0.5f);
-                rowRect.offsetMin = rowRect.offsetMax = Vector2.zero;
+                // A fixed-size slot; the stock ring is scaled to fit it (layout groups ignore scale)
+                var holder = QolLayout.Rect("Ring Slot", parent);
+                holder.sizeDelta = new Vector2(RING_SIZE, RING_SIZE);
 
-                var layout = rowRect.gameObject.AddComponent<HorizontalLayoutGroup>();
-                layout.childAlignment = TextAnchor.MiddleLeft;
-                layout.spacing = 8f;
-                layout.childControlWidth = layout.childControlHeight = false;
-                layout.childForceExpandWidth = layout.childForceExpandHeight = false;
-
-                for (int i = 0; i < 5; i++)
-                {
-                    // A fixed-size slot; the stock ring is scaled to fit it (layout groups ignore scale)
-                    var holder = QolLayout.Rect("Ring Slot", rowRect);
-                    holder.sizeDelta = new Vector2(RING_SIZE, RING_SIZE);
-
-                    var clone = QolStock.Clone(prefab, holder, "Difficulty Ring",
-                        c => QolStock.KeepUi(c) || c is DifficultyRing);
-                    var ring = (RectTransform) clone.transform;
-                    ring.anchorMin = ring.anchorMax = ring.pivot = new Vector2(0.5f, 0.5f);
-                    ring.anchoredPosition = Vector2.zero;
-                    float size = Mathf.Max(ring.rect.width, ring.rect.height);
-                    if (size > 0f) ring.localScale = Vector3.one * (RING_SIZE / size);
-                    rings._rings.Add(clone.GetComponent<DifficultyRing>());
-                }
+                var clone = QolStock.Clone(prefab, holder, "Difficulty Ring",
+                    c => QolStock.KeepUi(c) || c is DifficultyRing);
+                var ring = (RectTransform) clone.transform;
+                ring.anchorMin = ring.anchorMax = ring.pivot = new Vector2(0.5f, 0.5f);
+                ring.anchoredPosition = Vector2.zero;
+                float size = Mathf.Max(ring.rect.width, ring.rect.height);
+                if (size > 0f) ring.localScale = Vector3.one * (RING_SIZE / size);
+                rings._rings.Add(clone.GetComponent<DifficultyRing>());
             }
 
             return rings;

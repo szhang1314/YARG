@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
-using UnityEngine.UI;
 using YARG.Core.Input;
 using YARG.Localization;
 using YARG.Menu.Navigation;
@@ -13,7 +12,7 @@ namespace YARG.Menu.Downloads
 {
     /// <summary>
     /// The "Download + Supplement" popup of the downloads menu: an optional YouTube URL and optional lyrics, then
-    /// Start. Built in code with the QoL kit over the whole menu (a dimmed backdrop catches clicks), with its own
+    /// Start. Built in code in the frame of the game's own dialogs (<see cref="QolDialog"/>), with its own
     /// navigation scheme: Green = Start, Red = Cancel, Yellow = type the URL, Blue = type the lyrics. While a
     /// field has focus, menu inputs are off (as for the search box); Esc or a click outside ends typing.
     /// </summary>
@@ -43,41 +42,30 @@ namespace YARG.Menu.Downloads
 
         private void Build(RectTransform root)
         {
-            // Dim everything behind, and keep clicks off it
-            var backdrop = root.gameObject.AddComponent<Image>();
-            backdrop.color = new Color(0f, 0f, 0f, 0.7f);
-            backdrop.raycastTarget = true;
-
-            var box = QolLayout.Rect("Box", root);
-            box.anchorMin = box.anchorMax = new Vector2(0.5f, 0.5f);
-            box.pivot = new Vector2(0.5f, 0.5f);
-            box.sizeDelta = new Vector2(1000f, 700f);
-            box.anchoredPosition = Vector2.zero;
-
-            var panel = QolPanel.Create("Panel", box, true, 80f);
-            _title = panel.Title;
-            var body = panel.Body;
+            var dialog = QolDialog.Create("Dialog", root);
+            _title = dialog.Title;
+            var body = dialog.Content;
 
             var intro = QolText.Create("Intro", body, QolTextStyle.Body, TextAlignmentOptions.TopLeft, 19);
-            intro.rectTransform.TopStrip(16, 84, 30, 30);
+            intro.rectTransform.TopStrip(0, 74);
             intro.textWrappingMode = TextWrappingModes.Normal;
             intro.text = Localize.Key(KEY + "Intro");
 
             var urlLabel = QolText.Create("URL Label", body, QolTextStyle.Caption, size: 18);
-            urlLabel.rectTransform.TopStrip(104, 28, 30, 30);
+            urlLabel.rectTransform.TopStrip(84, 28);
             urlLabel.text = Localize.Key(KEY + "UrlLabel");
 
             _url = QolInput.Create("URL Field", body, Localize.Key(KEY + "UrlPlaceholder"), 20);
-            ((RectTransform) _url.transform).TopStrip(134, 56, 30, 30);
+            ((RectTransform) _url.transform).TopStrip(114, 52);
             _url.characterLimit = 500;
             _url.onSubmit.AddListener(_ => FocusNextFrame(_lyrics));
 
             var lyricsLabel = QolText.Create("Lyrics Label", body, QolTextStyle.Caption, size: 18);
-            lyricsLabel.rectTransform.TopStrip(204, 28, 30, 30);
+            lyricsLabel.rectTransform.TopStrip(178, 28);
             lyricsLabel.text = Localize.Key(KEY + "LyricsLabel");
 
             _lyrics = QolInput.Create("Lyrics Field", body, Localize.Key(KEY + "LyricsPlaceholder"), 18);
-            ((RectTransform) _lyrics.transform).TopStrip(234, 270, 30, 30);
+            ((RectTransform) _lyrics.transform).Fill(0, 208, 0, 0);
             _lyrics.lineType = TMP_InputField.LineType.MultiLineNewline;
             _lyrics.characterLimit = 0;
             if (_lyrics.textComponent != null)
@@ -91,17 +79,8 @@ namespace YARG.Menu.Downloads
                 placeholder.alignment = TextAlignmentOptions.TopLeft;
             }
 
-            var cancel = QolButton.Create("Cancel", body, QolColors.ButtonCancel, Close, out var cancelLabel);
-            ((RectTransform) cancel.transform).BottomLeft(30, 24, 220, 56);
-            cancelLabel.text = Localize.Key("Menu.Common.Cancel");
-
-            var start = QolButton.Create("Start", body, QolColors.ButtonPrimary, Submit, out var startLabel);
-            var startRect = (RectTransform) start.transform;
-            startRect.anchorMin = startRect.anchorMax = new Vector2(1f, 0f);
-            startRect.pivot = new Vector2(1f, 0f);
-            startRect.sizeDelta = new Vector2(260f, 56f);
-            startRect.anchoredPosition = new Vector2(-30f, 24f);
-            startLabel.text = Localize.Key(KEY + "Start");
+            dialog.AddButton("Cancel", Localize.Key("Menu.Common.Cancel"), QolColors.ButtonCancel, Close);
+            dialog.AddButton("Start", Localize.Key(KEY + "Start"), QolColors.ButtonPrimary, Submit);
         }
 
         /// <param name="title">The popup's heading (the song, or "Download + Supplement").</param>

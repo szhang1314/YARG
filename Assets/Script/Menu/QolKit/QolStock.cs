@@ -5,7 +5,9 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using YARG.Core.Logging;
+using YARG.Menu.Dialogs;
 using YARG.Menu.History;
+using YARG.Menu.Persistent;
 using YARG.Menu.ProfileList;
 using YARG.Menu.Settings;
 using Object = UnityEngine.Object;
@@ -105,6 +107,19 @@ namespace YARG.Menu.QolKit
 
         /// <summary>The settings search box (InputField prefab's field).</summary>
         public static TMP_InputField InputField => Check(Field<TMP_InputField>(Settings, "_searchBar"), "input field");
+
+        /// <summary>The message dialog (its parts, below "Base": title, content, button row), or null.</summary>
+        public static GameObject Dialog
+        {
+            get
+            {
+                var dialog = Field<MessageDialog>(DialogManager.Instance, "_messagePrefab");
+                bool complete = dialog != null && dialog.transform.Find("Base/Title") != null &&
+                    dialog.transform.Find("Base/Content") != null &&
+                    dialog.transform.Find("Base/Dialog Button Container") != null;
+                return Check(complete ? dialog.gameObject : null, "dialog");
+            }
+        }
 
         /// <summary>The settings sidebar's setting name and description texts.</summary>
         public static TextMeshProUGUI SettingName => Field<TextMeshProUGUI>(Settings, "_settingName");
