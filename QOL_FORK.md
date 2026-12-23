@@ -93,6 +93,60 @@ These QoL changes avoid touching `.unity`/`.prefab` files where possible.
 
 ## Changelog
 
+### Combo scoring (on qol/all, 2026-12-23)
+
+**One multiplier, built by the combo, for every instrument, and a results screen that shows how well notes were
+timed.** It runs next to YARG's own scoring, which keeps going underneath untouched (no change in YARG.Core), so
+replays and profiles stay valid. Setting: **Settings > General > Gameplay > Combo Scoring** (default ON, from the next song on);
+off is stock YARG scoring and looks. Approved from a proof of concept made of real saved games.
+
+- **Notes:** PERFECT within ±35 ms = 100 points, EARLY / LATE = 75, MISS = 0. Notes the engine plays along by itself
+  (the rest of a roll, trill or slide after its first note, drum-fill hits) are PERFECT. In a keys chord every key is
+  judged by when it went down. Held notes: 50 points per beat, at the multiplier of the moment, so a score never drops.
+  The 35 ms follow the song speed like the hit window does.
+- **Multiplier:** 1.0x + 0.1 per hit in a row, up to 4.0x at 30. A miss or an extra press starts again at 1.0x. The
+  combo is the engine's (a keys chord is one step, a drum chord one per pad). Bass has no 6x any more.
+- **Star Power** is a separate ×2 with its own points on the results.
+- **Vocals:** a phrase sung in full adds 10 to the combo, anything less resets it. 500 / 750 / 1,000 / 1,250 / 1,500
+  points per phrase (Beginner to Expert) × the share that was sung × the multiplier. Percussion hits are 100 ×
+  multiplier on top.
+- **Percentage** = average worth of a note, rounded down (vocals keep YARG's). **Stars** = share of the best possible
+  score (all PERFECT, no break, no Star Power): 5 / 12 / 22 / 50 / 75 %, gold 95 %. Star Power counts towards them.
+  Solo and ending bonuses are YARG's amounts.
+- **Band score:** all players plus the band bonus for overlapping Star Power, by YARG's rule. Band stars: YARG's
+  formula on the new cut-offs.
+- **On the highway:** a panel under the strike line (combo, multiplier, percentage, a bar that fills up to 4.0x, blue
+  with a ×2 tag during Star Power, gold when full) replaces the round badge; the combo number is gold while nothing was
+  missed. The word above it: PERFECT / EARLY / LATE / MISS at once, TOO EARLY / TOO LATE for a press just outside a
+  note's window, OVERSTRUM / OVERHIT for any other extra press ("Show Hit Timing" still turns the word off).
+  Singers get the same panel under the lyrics.
+- **Results:** percentage with one decimal, counts of PERFECT / EARLY / LATE / MISS (AWESOME / STRONG / GOOD OR OKAY /
+  MESSY OR AWFUL for vocals), best combo, average multiplier, extra presses, Star Power points. *Show Advanced* adds a
+  timing graph (±70 ms), the average timing and what the score is made of.
+- **Saved scores:** `scores.db` gets a `ScoringSystem` column in `GameRecords` and `PlayerScores` (0 = YARG, filled in
+  for all older rows; 1 = combo scoring). High scores and library stars only show those of the active scoring; nothing
+  is deleted, and play counts and history cover both. Replay files and the totals in
+  `profiles.db` keep YARG's own scores.
+
+Checked: the scorer against 147 saved games (674 performances), also scored a second time by an independent script; a
+perfect bot reaches the best possible score on 232 songs, all instruments (a few songs differ slightly: two held notes on
+the same key, or notes too dense for the bot; percussion hits of singers come on top). Keys chords and slides were
+checked with scripted key presses on 118 songs, because no saved game uses the keys engines.
+
+Known limits: jumping around in a replay leaves the band bonus approximate, as in stock YARG (each player is simulated
+on their own). Star Power's end can differ by a few points with the frame rate, also as in stock.
+
+Files: `Assets/Script/Gameplay/Scoring/ComboScorer.cs` (the rules, plain C#) and `ScoringStyle.cs` (new),
+`Assets/Script/Gameplay/HUD/ComboPanel.cs`, `Assets/Script/Menu/ScoreScreen/ScoreCards/ComboStatsView.cs`,
+`Assets/Script/Scores/ScoringSystem.cs` (new), `Assets/Resources/ScoringStyle.asset`,
+`Assets/Art/Textures/Gameplay/Scoring/*`; `BasePlayer.cs`, `TrackPlayer.cs`, `VocalsPlayer.cs`, `GameManager.cs` +
+`GameManager.Loading.cs` + `GameManager.Profiles.cs`, `TrackView.cs`, `VocalsPlayerHUD.cs`, `HitTimingDisplay.cs`, `HighwayCameraRendering.cs`,
+`ScoreCard.cs`, `VocalsScoreCard.cs`, `ScoreScreenMenu.cs`, `ScoreScreenContainer.cs`, `ScoreDatabase.cs`,
+`ScoreContainer.cs`, `GameRecord.cs`, `PlayerScoreRecord.cs`, `SettingsManager*.cs`, `en-US.json`.
+
+Also fixed: the pitch readout next to the singer's needle was drawn on its side (`VocalsPlayer.PitchReadout.cs`); it is
+upright now, left of the needle.
+
 ### qol/supplement-charts (based on qol/all)
 
 **Download + Supplement: a downloaded chart gets the parts it's missing (vocals, drums, bass) from the

@@ -51,6 +51,7 @@ namespace YARG.Settings
                 new FieldMetadata(nameof(Settings.EnablePracticeSP), isAdvanced: true),
                 new FieldMetadata(nameof(Settings.PracticeRestartDelay), isAdvanced: true),
                 nameof(Settings.NoFail),
+                nameof(Settings.ComboScoring),
                 nameof(Settings.LearningGuides),
                 new FieldMetadata(nameof(Settings.ReduceNoteSpeedByDifficulty)),
 

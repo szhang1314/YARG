@@ -32,6 +32,8 @@ namespace YARG.Scores
         public int        BandScore { get; set; }
         public StarAmount BandStars { get; set; }
 
+        public ScoringSystem ScoringSystem { get; set; }
+
         public float SongSpeed        { get; set; }
         public bool  PlayedWithReplay { get; set; }
         public bool  HasBots          { get; set; }

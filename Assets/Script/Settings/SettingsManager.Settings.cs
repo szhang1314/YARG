@@ -149,6 +149,8 @@ namespace YARG.Settings
                 NoFailMode.NoMeter
             };
 
+            public ToggleSetting ComboScoring { get; } = new(true, ComboScoringCallback);
+
             public ToggleSetting DisableDefaultBackground  { get; } = new(false);
             public ToggleSetting DisableGlobalBackgrounds  { get; } = new(false);
             public ToggleSetting DisablePerSongBackgrounds { get; } = new(false);
@@ -868,6 +870,14 @@ namespace YARG.Settings
             private static void DisableFilmGrainCallback(bool value)
             {
                 GraphicsManager.Instance.FilmGrainEnabled = !value;
+            }
+
+            private static void ComboScoringCallback(bool value)
+            {
+                // High scores of the other scoring are shown from now on
+                ScoreContainer.InvalidateScoreCache();
+                SongContainer.InvalidateStarsCache();
+                MusicLibraryMenu.SetReload(MusicLibraryReloadState.Full);
             }
 
             private static void ShowHitWindowCallback(bool value)

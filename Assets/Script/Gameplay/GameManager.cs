@@ -15,6 +15,7 @@ using YARG.Core.Replays.Analyzer;
 using YARG.Core.Song;
 using YARG.Gameplay.HUD;
 using YARG.Gameplay.Player;
+using YARG.Gameplay.Scoring;
 using YARG.Gameplay.Visuals;
 using YARG.Input;
 using YARG.Integration;
@@ -161,6 +162,13 @@ namespace YARG.Gameplay
 
         public int StarPowerActivations { get; private set; } = 0;
 
+        /// <summary>
+        /// How this song is scored. Changing the setting only affects the next song.
+        /// </summary>
+        public ScoringSystem ScoringSystem { get; private set; }
+
+        public bool UsesComboScoring => ScoringSystem == ScoringSystem.Combo;
+
         private bool _isReplaySaved;
         private int _originalSleepTimeout;
         private bool _breBoxActive;
@@ -196,6 +204,7 @@ namespace YARG.Gameplay
             ReplayInfo = GlobalVariables.State.CurrentReplay;
             IsPractice = GlobalVariables.State.IsPractice && ReplayInfo == null;
             _bandComboType = SettingsManager.Settings.BandComboTypeSetting.Value;
+            ScoringSystem = ScoreContainer.ActiveScoringSystem;
 
             Navigator.Instance.PopAllSchemes();
             GameStateFetcher.SetSongEntry(Song);
@@ -632,6 +641,7 @@ namespace YARG.Gameplay
                     IsHighScore = player.Score > player.LastHighScore,
                     Player = player.Player,
                     Stats = player.BaseStats,
+                    Scorer = player.Scorer,
                     AverageMultiplier = player.BaseEngine.BaseNoteScore == 0 ?
                         0 :
                         // PendingScore should be 0 at this point, so no reason to add it
@@ -687,10 +697,11 @@ namespace YARG.Gameplay
                     IsFc = player.IsFc,
                     IsReplay = player.Player.IsReplay,
 
-                    Percent = player.BaseStats.Percent
+                    Percent = player.Percent,
+                    ScoringSystem = ScoringSystem
                 });
 
-                starScoreCutoffsList.Add(player.BaseEngine.StarScoreThresholds);
+                starScoreCutoffsList.Add(player.StarScoreThresholds);
             }
 
             var validScoreCount = _players.Count(p => ScoreContainer.IsSoloScoreValid(SongSpeed, p.Player));
@@ -704,17 +715,29 @@ namespace YARG.Gameplay
             int humanCount = playerEntries.Count;
             if (HasBots && SaveScoresWithBots)
             {
-                // Simulate the replay with only human players to calculate the correct score.
-                // This will remove band multiplier and Star Power contribution from bots
-                if (replayInfo == null || ReplayData == null)
+                if (UsesComboScoring)
                 {
-                    return;
+                    // The scorers know the band bonus without the bots' Star Power
+                    foreach (var player in _players.Where(p => !p.Player.Profile.IsBot))
+                    {
+                        humanBandScore += player.Score + (player.Scorer?.BandBonusHumans ?? 0);
+                    }
                 }
-                var results = ReplayAnalyzer.AnalyzeReplay(Chart, replayInfo, ReplayData);
-                foreach (var result in results)
+                else
                 {
-                    humanBandScore += result.ResultStats.TotalScore + result.ResultStats.BandBonusScore;
+                    // Simulate the replay with only human players to calculate the correct score.
+                    // This will remove band multiplier and Star Power contribution from bots
+                    if (replayInfo == null || ReplayData == null)
+                    {
+                        return;
+                    }
+                    var results = ReplayAnalyzer.AnalyzeReplay(Chart, replayInfo, ReplayData);
+                    foreach (var result in results)
+                    {
+                        humanBandScore += result.ResultStats.TotalScore + result.ResultStats.BandBonusScore;
+                    }
                 }
+
                 var humanStarScoreCutoffs = EngineManager.GetStarScoreCutoffs(starScoreCutoffsList);
                 // Determine where in the cutoffs humanBandScore is
                 // Iterating backwards is slightly faster assuming people are good at the game
@@ -735,7 +758,7 @@ namespace YARG.Gameplay
                 // No bots, use live scores directly
                 foreach (var player in _players)
                 {
-                    humanBandScore += player.Score + player.BaseStats.BandBonusScore;
+                    humanBandScore += player.Score + player.BandBonusScore;
                 }
                 humanBandStars = EngineManager.Stars;
             }
@@ -758,6 +781,7 @@ namespace YARG.Gameplay
 
                 BandScore = humanBandScore,
                 BandStars = bandStars,
+                ScoringSystem = ScoringSystem,
 
                 SongSpeed = SongSpeed,
                 PlayedWithReplay = GlobalVariables.State.PlayingWithReplay,
@@ -817,8 +841,13 @@ namespace YARG.Gameplay
             var colorProfiles = new Dictionary<Guid, ColorProfile>();
             var cameraPresets = new Dictionary<Guid, CameraPreset>();
 
+            // Replays always hold YARG's own scores, which any copy of the game can check
             int bandScore = 0;
-            float bandStars = EngineManager.Stars;
+            float bandStars = UsesComboScoring
+                ? ComboScorer.StarsFor(
+                    _players.Sum(p => p.BaseStats.TotalScore + p.BaseStats.BandBonusScore),
+                    EngineManager.GetStarScoreCutoffs(_players.ConvertAll(p => p.BaseEngine.StarScoreThresholds)))
+                : EngineManager.Stars;
             for (int i = 0; i < _players.Count; i++)
             {
                 var player = _players[i];
@@ -830,7 +859,7 @@ namespace YARG.Gameplay
                 var (frame, stats) = player.ConstructReplayData();
                 frames.Add(frame);
                 replayStats.Add(stats);
-                bandScore += player.Score;
+                bandScore += player.BaseStats.TotalScore;
 
                 if (!player.Player.ColorProfile.DefaultPreset)
                 {
@@ -900,6 +929,23 @@ namespace YARG.Gameplay
                     BandCombo = Players.Sum(e => e.Combo * e.BaseStats.BandComboUnits);
                 break;
             }
+        }
+
+        /// <summary>
+        /// Bots are left out, as in saved band scores.
+        /// </summary>
+        public int CountOtherHumansInStarPower(BasePlayer player)
+        {
+            int count = 0;
+            foreach (var other in _players)
+            {
+                if (other != player && !other.Player.Profile.IsBot && other.BaseStats.IsStarPowerActive)
+                {
+                    count++;
+                }
+            }
+
+            return count;
         }
 
         public void AddBandCombo(int amount)

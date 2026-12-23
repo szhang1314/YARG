@@ -1,5 +1,6 @@
 ﻿using YARG.Core.Engine;
 using YARG.Core.Replays;
+using YARG.Gameplay.Scoring;
 using YARG.Player;
 using YARG.Replays;
 
@@ -12,6 +13,9 @@ namespace YARG.Menu.ScoreScreen
 
         public YargPlayer Player;
         public BaseStats  Stats;
+
+        /// <summary><c>null</c> when the song was played with YARG's own scoring.</summary>
+        public ComboScorer Scorer;
     }
 
     public struct ScoreScreenStats

@@ -719,6 +719,23 @@ namespace YARG.Gameplay.Visuals
         }
 
         /// <summary>
+        /// Calculates the screen space position of the middle of the track, in front of (below) the strikeline.
+        /// </summary>
+        /// <param name="trackIndex">The index of the highway to get the position for. 0 is leftmost highway</param>
+        /// <param name="distance">The distance to the strikeline, in world units.</param>
+        /// <param name="raised">Use the configured camera rotation, whatever animation is playing.</param>
+        public Vector2? GetPositionInFrontOfStrikeline(int trackIndex, float distance, bool raised)
+        {
+            if (trackIndex < 0 || trackIndex >= _cameras.Count)
+            {
+                return null;
+            }
+
+            float y = -distance / (_zeroFadePositions[trackIndex] - TrackPlayer.STRIKE_LINE_POS);
+            return GetTrackPositionScreenSpace(trackIndex, 0.5f, y, raised ? _raisedRotations[trackIndex] : null);
+        }
+
+        /// <summary>
         /// Calculates an axis-aligned screen-space bounds rectangle for the visible track.
         /// This uses the same top and bottom world-space points as <see cref="GetTrackScreenSize"/>.
         /// </summary>

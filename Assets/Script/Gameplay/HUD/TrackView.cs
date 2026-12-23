@@ -33,9 +33,10 @@ namespace YARG.Gameplay.HUD
         private HighwayCameraRendering _highwayRenderer;
         private Vector3 _lastTrackPlayerPosition;
         private HitTimingDisplay _hitTiming;
+        private ComboPanel _comboPanel;
         private int _highwayIndex;
 
-        /// <summary>Early/late feedback above the strike line, created on first use.</summary>
+        /// <summary>Early/late feedback under the strike line, created on first use.</summary>
         public HitTimingDisplay HitTiming
         {
             get
@@ -51,7 +52,30 @@ namespace YARG.Gameplay.HUD
             }
         }
 
+        /// <summary>Combo scoring's panel under the strike line, created on first use.</summary>
+        public ComboPanel ComboPanel
+        {
+            get
+            {
+                if (_comboPanel == null)
+                {
+                    HitTiming.UseScoringStyle();
+                    _comboPanel = ComboPanel.Create(_centerElementContainer.parent, "Gameplay.Scoring.Combo");
+                    UpdateHitTimingPosition(_highwayIndex);
+                }
+
+                return _comboPanel;
+            }
+        }
+
         private const float CENTER_ELEMENT_DEPTH = 0.35f;
+
+        // Where the rail in front of the strike line ends, in world units
+        private const float RAIL_DISTANCE = 0.5f;
+
+        // From there down, in HUD units: the middle of the judgement word, then the middle of the combo panel
+        private const float WORD_BELOW_RAIL = 19.5f;
+        private const float PANEL_BELOW_WORD = 57f;
 
         private DraggableHudElement _topDraggable;
         private DraggableHudElement _highwayDraggable;
@@ -160,6 +184,12 @@ namespace YARG.Gameplay.HUD
             _highwayIndex = highwayIndex;
             if (_hitTiming == null || _highwayRenderer == null) return;
 
+            if (_comboPanel != null)
+            {
+                UpdateComboPanelPosition();
+                return;
+            }
+
             // Under the pads/frets: below the strike line, but kept on screen
             var strike = _highwayRenderer.GetTrackPositionScreenSpace(highwayIndex, 0.5f, 0f);
             if (strike == null)
@@ -171,6 +201,30 @@ namespace YARG.Gameplay.HUD
             float y = Mathf.Max(strike.Value.y - HitTimingDisplay.BELOW_STRIKE_LINE * Screen.height,
                 0.03f * Screen.height);
             _hitTiming.transform.position = new Vector2(strike.Value.x, y);
+        }
+
+        // The judgement word and the combo panel hang under the rail and follow the highway's animations
+        private void UpdateComboPanelPosition()
+        {
+            var rail = _highwayRenderer.GetPositionInFrontOfStrikeline(_highwayIndex, RAIL_DISTANCE, raised: false);
+            var restingRail = _highwayRenderer.GetPositionInFrontOfStrikeline(_highwayIndex, RAIL_DISTANCE, raised: true);
+            if (rail == null || restingRail == null)
+            {
+                _hitTiming.transform.position = _hiddenPosition;
+                _comboPanel.transform.position = _hiddenPosition;
+                return;
+            }
+
+            float unit = _comboPanel.transform.lossyScale.y;
+            float belowRail = (WORD_BELOW_RAIL + PANEL_BELOW_WORD) * unit;
+
+            // Some cameras leave too little room under the rail: keep the whole panel on screen
+            float lowest = (ComboPanel.HEIGHT / 2f + 2f) * unit;
+            float lift = Mathf.Max(0f, lowest - (restingRail.Value.y - belowRail));
+
+            var position = new Vector2(rail.Value.x, rail.Value.y - belowRail + lift);
+            _comboPanel.transform.position = position;
+            _hitTiming.transform.position = position.AddY(PANEL_BELOW_WORD * unit);
         }
 
         // Keep the edit box sized to the track bounds and vertically centered to the track.

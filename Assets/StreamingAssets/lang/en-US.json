@@ -956,7 +956,36 @@
             "RestartSong" : "Restart Song",
             "ShowAdvanced": "Show Advanced",
             "HideAdvanced": "Hide Advanced",
-            "EndSetlistEarly" : "End Setlist"
+            "EndSetlistEarly" : "End Setlist",
+            "ComboScoring": {
+                "Perfect": "Perfect",
+                "Early": "Early",
+                "Late": "Late",
+                "Miss": "Miss",
+                "Awesome": "Awesome",
+                "Strong": "Strong",
+                "GoodOrOkay": "Good or okay",
+                "MessyOrAwful": "Messy or awful",
+                "BestCombo": "Best combo",
+                "OnePhrase": "1 phrase",
+                "Phrases": "{0:N0} phrases",
+                "AverageMultiplier": "Avg multiplier",
+                "Overstrums": "Overstrums",
+                "Overhits": "Overhits",
+                "StarPower": "Star Power",
+                "NotUsed": "Not used",
+                "AverageTiming": "Average timing",
+                "MsEarly": "{0} ms early",
+                "MsLate": "{0} ms late",
+                "OnTime": "On time",
+                "NotePoints": "Note points",
+                "PhrasePoints": "Phrase points",
+                "HeldNotes": "Held notes",
+                "SoloBonus": "Solo bonus",
+                "EndingBonus": "Ending bonus",
+                "StarPowerPhrases": "SP phrases",
+                "BandBonus": "Band bonus"
+            }
         },
         "Settings": {
             "ShowAdvanced": "Show Advanced",
@@ -1045,6 +1074,18 @@
 		}
     },
     "Gameplay": {
+        "Judgement": {
+            "Perfect": "PERFECT",
+            "Early": "EARLY",
+            "Late": "LATE",
+            "Miss": "MISS",
+            "Overstrum": "OVERSTRUM",
+            "Overhit": "OVERHIT"
+        },
+        "Scoring": {
+            "Combo": "combo",
+            "PhrasesInARow": "in a row"
+        },
         "Notifications": {
             "BassGroove": "BASS GROOVE",
             "CountdownGetReady": "Get Ready!",
@@ -1464,6 +1505,10 @@
                 "PauseName": "Bass",
                 "Description": "Adjusts the song's bass guitar track volume. Only does something if the song is multi-track."
             },
+            "ComboScoring": {
+                "Name": "Combo Scoring",
+                "Description": "Each hit in a row adds 0.1x to the multiplier, up to 4.0x at 30. A miss or an extra press resets it. PERFECT hits (within 35 ms) score 100, EARLY and LATE 75. Off: YARG's own scoring. High scores are kept apart. Takes effect with the next song."
+            },
             "CountdownDisplay": {
                 "Name": "Countdown Display",
                 "Description": "Choose how countdowns should be displayed during long breaks in a song.",
@@ -1851,7 +1896,7 @@
             },
             "ShowHitTiming": {
                 "Name": "Show Hit Timing",
-                "Description": "Shows PERFECT, EARLY or LATE and your combo under the strike line for each hit, and why a note was missed. Does not apply to vocals or bots."
+                "Description": "Shows PERFECT, EARLY or LATE under the strike line for each hit, and why a note was missed. Without Combo Scoring it also shows your combo. Does not apply to vocals or bots."
             },
             "ShowHitWindow": {
                 "Name": "Show Hit Window",

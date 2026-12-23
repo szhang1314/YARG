@@ -9,6 +9,7 @@ using YARG.Core.Input;
 using YARG.Core.Logging;
 using YARG.Core.Replays;
 using YARG.Gameplay.HUD;
+using YARG.Gameplay.Scoring;
 using YARG.Helpers.Extensions;
 using YARG.Helpers.UI;
 using YARG.Input;
@@ -80,10 +81,17 @@ namespace YARG.Gameplay.Player
 
         public HitWindowSettings HitWindow { get; protected set; }
 
-        public float Stars => BaseStats.Stars;
+        /// <summary>
+        /// Combo scoring for this player, or <c>null</c> when YARG's own scoring is used.
+        /// </summary>
+        public ComboScorer Scorer { get; private set; }
 
-        public int Score => BaseStats.TotalScore;
-        public int BandBonusScore => BaseStats.BandBonusScore;
+        public float Stars => Scorer?.Stars ?? BaseStats.Stars;
+        public int[] StarScoreThresholds => Scorer?.StarCutoffs ?? BaseEngine.StarScoreThresholds;
+
+        public int Score => Scorer?.Score ?? BaseStats.TotalScore;
+        public int BandBonusScore => Scorer?.BandBonus ?? BaseStats.BandBonusScore;
+        public float Percent => (float) (Scorer?.Percent ?? BaseStats.Percent);
         public int Combo => BaseStats.Combo;
         public int NotesHit => BaseStats.NotesHit;
 
@@ -181,6 +189,21 @@ namespace YARG.Gameplay.Player
             IsInitialized = true;
         }
 
+        /// <summary>
+        /// Must be called for every engine the player gets, once its notes are final.
+        /// </summary>
+        protected void StartScoring<TNote>(List<TNote> notes) where TNote : Note<TNote>
+        {
+            Scorer = GameManager.UsesComboScoring
+                ? ComboScorer.Attach(BaseEngine, notes, SyncTrack.Resolution, Player.Profile.CurrentDifficulty)
+                : null;
+
+            if (Scorer != null)
+            {
+                Scorer.OtherHumansInStarPower = () => GameManager.CountOtherHumansInStarPower(this);
+            }
+        }
+
         public virtual void GameplayUpdate()
         {
             if (!GameManager.Started || GameManager.Paused)
@@ -207,6 +230,8 @@ namespace YARG.Gameplay.Player
 
             IsFc = true;
 
+            Scorer?.Reset();
+
             ResetVisuals();
         }
 
@@ -224,7 +249,9 @@ namespace YARG.Gameplay.Player
         {
             IsFc = true;
 
+            Scorer?.Reset();
             _replayInputIndex = BaseEngine.ProcessUpToTime(time, ReplayInputs);
+            Scorer?.Update();
 
             SetStemMuteState(false);
 
@@ -276,6 +303,7 @@ namespace YARG.Gameplay.Player
             }
 
             BaseEngine.Update(time);
+            Scorer?.Update();
         }
 
         private void SubscribeToInputEvents()

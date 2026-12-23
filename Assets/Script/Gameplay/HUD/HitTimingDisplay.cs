@@ -2,13 +2,16 @@ using System;
 using DG.Tweening;
 using TMPro;
 using UnityEngine;
+using YARG.Gameplay.Scoring;
+using YARG.Localization;
 
 namespace YARG.Gameplay.HUD
 {
     /// <summary>
     /// Hit quality under the strike line, Festival style: PERFECT / EARLY / LATE for hits (one
     /// colour each), and TOO EARLY / TOO LATE / MISS in red for misses. Each message replaces
-    /// the last and disappears 4 s after it appeared. Hits also show the combo they built.
+    /// the last and disappears 4 s after it appeared. With YARG's own scoring, hits also show the
+    /// combo they built; combo scoring has a panel for that (<see cref="ComboPanel"/>).
     /// Built in code on its track's HUD; the "Show Hit Timing" setting turns it off.
     /// </summary>
     public class HitTimingDisplay : MonoBehaviour
@@ -30,6 +33,7 @@ namespace YARG.Gameplay.HUD
         private CanvasGroup _group;
         private Sequence _anim;
         private Tween _pendingMiss;
+        private Color _missedColor = MISSED;
 
         public static HitTimingDisplay Create(Transform parent, TMP_FontAsset font)
         {
@@ -53,17 +57,61 @@ namespace YARG.Gameplay.HUD
 
             var text = textGo.AddComponent<TextMeshProUGUI>();
             if (font != null) text.font = font;
+            SetOutline(text, 0.2f, 0f, 200);
             text.fontSize = 32f;
             text.fontStyle = FontStyles.Bold | FontStyles.Italic;
             text.characterSpacing = 4f;
             text.alignment = TextAlignmentOptions.Center;
             text.enableWordWrapping = false;
             text.raycastTarget = false;
-            text.outlineWidth = 0.2f;
-            text.outlineColor = new Color32(0, 0, 0, 200);
             display._text = text;
             return display;
         }
+
+        // TMP's own outline properties also pin the letters of the current font to the renderer, which garbles the text
+        // when the font is changed later (UseScoringStyle). Reading fontMaterial makes a copy of the font's material
+        // for this text only.
+        private static void SetOutline(TextMeshProUGUI text, float width, float dilate, byte alpha)
+        {
+            var material = text.fontMaterial;
+            material.SetFloat(ShaderUtilities.ID_FaceDilate, dilate);
+            material.SetFloat(ShaderUtilities.ID_OutlineWidth, width);
+            material.SetColor(ShaderUtilities.ID_OutlineColor, new Color32(0, 0, 0, alpha));
+            text.UpdateMeshPadding();
+        }
+
+        /// <summary>Combo scoring's look: larger, in the font and colours of its panel.</summary>
+        public void UseScoringStyle()
+        {
+            _text.font = ScoringStyle.Instance.BoldItalic;
+
+            // Dark enough to read gold letters on the gold glow of Star Power
+            SetOutline(_text, 0.35f, 0.3f, 255);
+            _text.fontSize = 44f;
+            _text.fontStyle = FontStyles.Normal;
+            _text.characterSpacing = 3f;
+            _missedColor = ScoringStyle.WordColorOf(Judgement.Miss);
+        }
+
+        /// <summary>Combo scoring's verdict on a note, shown at once.</summary>
+        public void ShowJudgement(Judgement judgement)
+        {
+            string word = Localize.Key(judgement switch
+            {
+                Judgement.Perfect => "Gameplay.Judgement.Perfect",
+                Judgement.Early   => "Gameplay.Judgement.Early",
+                Judgement.Late    => "Gameplay.Judgement.Late",
+                _                 => "Gameplay.Judgement.Miss"
+            });
+
+            Show(word, ScoringStyle.WordColorOf(judgement));
+        }
+
+        /// <summary>A press that belongs to no note, on an instrument that is strummed.</summary>
+        public void ShowOverstrum() => Show(Localize.Key("Gameplay.Judgement.Overstrum"), _missedColor);
+
+        /// <summary>A press that belongs to no note.</summary>
+        public void ShowOverhit() => Show(Localize.Key("Gameplay.Judgement.Overhit"), _missedColor);
 
         /// <param name="offsetMs">Hit time minus note time (negative = early).</param>
         /// <param name="combo">Notes hit in a row, this one included.</param>
@@ -86,10 +134,10 @@ namespace YARG.Gameplay.HUD
         }
 
         /// <summary>A stray press shortly before a note's window opened (the note is then missed).</summary>
-        public void ShowTooEarly() => Show("TOO EARLY", MISSED);
+        public void ShowTooEarly() => Show("TOO EARLY", _missedColor);
 
         /// <summary>A stray press shortly after a missed note's window closed.</summary>
-        public void ShowTooLate() => Show("TOO LATE", MISSED);
+        public void ShowTooLate() => Show("TOO LATE", _missedColor);
 
         /// <summary>
         /// A missed note with no stray press before it: shows MISS after <paramref name="delayS"/>
@@ -98,7 +146,7 @@ namespace YARG.Gameplay.HUD
         public void ShowMissSoon(float delayS)
         {
             _pendingMiss?.Kill();
-            _pendingMiss = DOVirtual.DelayedCall(delayS, () => Show("MISS", MISSED), ignoreTimeScale: true);
+            _pendingMiss = DOVirtual.DelayedCall(delayS, () => Show("MISS", _missedColor), ignoreTimeScale: true);
         }
 
         public void Hide()

@@ -117,6 +117,20 @@ namespace YARG.Scores
             {
                 YargLogger.LogFormatDebug("Successfully updated the HasBots field on {0} rows.", amountUpdated);
             }
+
+            // Scores from before there was a choice are YARG's own
+            foreach (string table in new[] { "GameRecords", "PlayerScores" })
+            {
+                amountUpdated = _db.Execute(
+                    $"UPDATE {table} SET ScoringSystem = ? WHERE ScoringSystem IS NULL",
+                    (int) ScoringSystem.Yarg
+                );
+
+                if (amountUpdated > 0)
+                {
+                    YargLogger.LogFormatDebug("Successfully updated the ScoringSystem field on {0} rows.", amountUpdated);
+                }
+            }
         }
 
         public void Dispose()
@@ -236,7 +250,7 @@ namespace YARG.Scores
         }
 
 
-        public List<GameRecord> QueryBandHighScores()
+        public List<GameRecord> QueryBandHighScores(ScoringSystem scoringSystem)
         {
             return Query<GameRecord>(
                 @"SELECT gr.* FROM GameRecords gr
@@ -245,21 +259,25 @@ namespace YARG.Scores
                         SELECT gr2.Id FROM GameRecords gr2
                         WHERE gr2.PlayedWithReplay = 0
                             AND gr2.SongChecksum = gr.SongChecksum
+                            AND gr2.ScoringSystem = ?
                         ORDER BY gr2.BandScore DESC
                         LIMIT 1
-                    )"
+                    )",
+                (int) scoringSystem
             );
         }
 
-        public GameRecord QueryBandSongHighScore(HashWrapper songChecksum)
+        public GameRecord QueryBandSongHighScore(HashWrapper songChecksum, ScoringSystem scoringSystem)
         {
             return FindWithQuery<GameRecord>(
                 @"SELECT * FROM GameRecords
                 WHERE SongChecksum = ?
                     AND PlayedWithReplay = 0
+                    AND ScoringSystem = ?
                 ORDER BY BandScore DESC
                 LIMIT 1",
-                songChecksum.HashBytes
+                songChecksum.HashBytes,
+                (int) scoringSystem
             );
         }
 
@@ -276,7 +294,8 @@ namespace YARG.Scores
         public List<PlayerScoreRecord> QueryPlayerHighScores(
             Guid playerId,
             Instrument instrument,
-            bool highestDifficultyOnly
+            bool highestDifficultyOnly,
+            ScoringSystem scoringSystem
         )
         {
             string orderBy = highestDifficultyOnly
@@ -296,6 +315,7 @@ namespace YARG.Scores
                         WHERE ps2.PlayerId = ps.PlayerId
                             AND ps2.Instrument = ps.Instrument
                             AND ps2.IsReplay = 0
+                            AND ps2.ScoringSystem = ?
                             AND gr2.SongChecksum = gr.SongChecksum
                         ORDER BY {orderBy}
                         LIMIT 1
@@ -304,14 +324,16 @@ namespace YARG.Scores
             return Query<PlayerScoreRecord>(
                 query,
                 playerId,
-                (int) instrument
+                (int) instrument,
+                (int) scoringSystem
             );
         }
 
         public List<PlayerScoreRecord> QueryPlayerHighestPercentages(
             Guid playerId,
             Instrument instrument,
-            bool highestDifficultyOnly
+            bool highestDifficultyOnly,
+            ScoringSystem scoringSystem
         )
         {
             string orderBy = highestDifficultyOnly
@@ -331,6 +353,7 @@ namespace YARG.Scores
                         WHERE ps2.PlayerId = ps.PlayerId
                             AND ps2.Instrument = ps.Instrument
                             AND ps2.IsReplay = 0
+                            AND ps2.ScoringSystem = ?
                             AND gr2.SongChecksum = gr.SongChecksum
                         ORDER BY {orderBy}
                         LIMIT 1
@@ -339,7 +362,8 @@ namespace YARG.Scores
             var result = Query<PlayerScoreRecord>(
                 query,
                 playerId,
-                (int) instrument
+                (int) instrument,
+                (int) scoringSystem
             );
             return result;
         }
@@ -348,7 +372,8 @@ namespace YARG.Scores
             HashWrapper songChecksum,
             Guid playerId,
             Instrument instrument,
-            bool highestDifficultyOnly
+            bool highestDifficultyOnly,
+            ScoringSystem scoringSystem
         )
         {
             string query =
@@ -358,6 +383,7 @@ namespace YARG.Scores
                 WHERE GameRecords.SongChecksum = ?
                     AND PlayerScores.PlayerId = ?
                     AND PlayerScores.Instrument = ?
+                    AND PlayerScores.ScoringSystem = ?
                     AND PlayerScores.IsReplay = 0";
 
             if (highestDifficultyOnly)
@@ -375,7 +401,8 @@ namespace YARG.Scores
                 query,
                 songChecksum.HashBytes,
                 playerId,
-                (int) instrument
+                (int) instrument,
+                (int) scoringSystem
             );
         }
 
@@ -383,7 +410,8 @@ namespace YARG.Scores
             HashWrapper songChecksum,
             Guid playerId,
             Instrument instrument,
-            bool highestDifficultyOnly
+            bool highestDifficultyOnly,
+            ScoringSystem scoringSystem
         )
         {
             string query =
@@ -393,6 +421,7 @@ namespace YARG.Scores
                 WHERE GameRecords.SongChecksum = ?
                     AND PlayerScores.PlayerId = ?
                     AND PlayerScores.Instrument = ?
+                    AND PlayerScores.ScoringSystem = ?
                     AND PlayerScores.IsReplay = 0";
 
             if (highestDifficultyOnly)
@@ -410,7 +439,8 @@ namespace YARG.Scores
                 query,
                 songChecksum.HashBytes,
                 playerId,
-                (int) instrument
+                (int) instrument,
+                (int) scoringSystem
             );
         }
 
@@ -453,7 +483,8 @@ namespace YARG.Scores
             );
         }
 
-        public List<PlayerScoreWithChecksum> QueryPlayerBestStars(YargProfile profile, bool highestDifficultyOnly)
+        public List<PlayerScoreWithChecksum> QueryPlayerBestStars(YargProfile profile, bool highestDifficultyOnly,
+            ScoringSystem scoringSystem)
         {
             string difficultyFilter = highestDifficultyOnly ? "" : " AND ps.Difficulty = ?";
             string subDifficultyFilter = highestDifficultyOnly ? "" : " AND ps2.Difficulty = ps.Difficulty";
@@ -469,6 +500,7 @@ namespace YARG.Scores
                                 ON ps2.GameRecordId = gr2.Id
                         WHERE ps2.PlayerId = ps.PlayerId
                             AND ps2.Instrument = ps.Instrument{subDifficultyFilter}
+                            AND ps2.ScoringSystem = ?
                             AND gr2.SongChecksum = gr.SongChecksum
                         ORDER BY ps2.Stars DESC
                         LIMIT 1
@@ -478,12 +510,14 @@ namespace YARG.Scores
                 ? Query<PlayerScoreWithChecksum>(
                     query,
                     profile.Id,
-                    (int) profile.CurrentInstrument)
+                    (int) profile.CurrentInstrument,
+                    (int) scoringSystem)
                 : Query<PlayerScoreWithChecksum>(
                     query,
                     profile.Id,
                     (int) profile.CurrentInstrument,
-                    (int) profile.CurrentDifficulty);
+                    (int) profile.CurrentDifficulty,
+                    (int) scoringSystem);
         }
 
         #endregion

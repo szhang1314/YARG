@@ -48,8 +48,9 @@ namespace YARG.Gameplay
                         Percent = AttributionRules.Percent(outcome.NotesHit, outcome.NotesMissed),
                         NotesHit = outcome.NotesHit,
                         NotesMissed = outcome.NotesMissed,
-                        Score = player.Score,
-                        Stars = (int) player.Stars,
+                        // YARG's own, whichever scoring is shown, so that all rows compare
+                        Score = player.BaseStats.TotalScore,
+                        Stars = (int) player.BaseStats.Stars,
                         IsFc = player.IsFc,
                         SongSpeed = SongSpeed,
                     });
