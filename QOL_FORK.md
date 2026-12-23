@@ -154,14 +154,15 @@ rhythm_game_generator, run as a separate background program.** The generator liv
 models, branch `supplement` of the generator repo); YARG only runs its `scripts/supplement_chart.py`, the same
 "run the player's program" pattern as Onyx. Hand-charted parts are never touched: new tracks are appended to
 notes.mid (every existing track byte-identical), on the chart's own tempo map; the original is kept as `.orig`;
-song.ini (inside the .sng) gets `supplemented = vocals,drums,...` and the name an `(HH:MM MM/DD)` tag.
+song.ini (inside the .sng) gets `supplemented = vocals,drums,...` and the name an `(HH:MM MM/DD)` tag. A `notes.chart`
+cannot hold sung notes, so once vocals were made it becomes a `notes.mid` that plays the same (the generator converts it).
 
 - **Download + Supplement button** in Download Songs' details panel, in the Open in Browser slot (Encore charts never
   show that button; on a RhythmVerse chart with a web page the browser button keeps the slot and only the setting
   below supplements it). Once the chart is downloaded this session it reads *Supplement* and runs on the installed
   file without downloading again. It opens a popup with two optional fields: a **YouTube URL** (better audio for
   the generator; it is lined up with the chart audio by cross-correlation first and only used when it matches) and
-  **lyrics** (plain text or LRC, multi-line; empty = the generator's online lookup). Popup keys: Green = Start,
+  **lyrics** (plain text or LRC, multi-line; empty = the chart's own timed lyrics, else the generator's online lookup). Popup keys: Green = Start,
   Red = Cancel, Yellow = type the URL, Blue = type the lyrics; menu keys are off while typing (Esc ends typing).
 - **First use** asks for the generator folder (the one with `scripts/supplement_chart.py`), saved as the hidden
   setting `SupplementGeneratorPath`. Python is the generator's `.venv` unless `SupplementPythonPath` is set in
@@ -171,7 +172,8 @@ song.ini (inside the .sng) gets `supplemented = vocals,drums,...` and the name a
   Off by default because it needs the external generator installed, and each song is minutes of GPU work.
 - **One run at a time, for the whole game:** `ChartSupplementQueue` is global (it outlives the menu; leaving Download
   Songs doesn't cancel supplements) and runs one script at a time, on a worker thread at below-normal priority. The
-  generator also holds a machine-wide lock. Cancel (the queue row's X) kills the script and its child processes.
+  generator also holds a machine-wide lock, runs every part in its own process so its memory is freed at once, and waits
+  (shown in the queue row) until enough memory is free. Only an hour without any output counts as a hang. Cancel (the queue row's X) kills the script and its child processes.
 - **Progress:** supplement runs share the Download Queue panel (`Supplementing 40%  Artist - Song  generating
   drums`); the details panel shows the selected chart's run. Each finished run toasts its summary: parts added,
   parts skipped with the generator's reason (bass below its 0.30 confidence gate, no drum stem, keys has no

@@ -36,8 +36,8 @@ namespace YARG.Downloads
 
     /// <summary>
     /// Runs the rhythm_game_generator's supplement script (scripts/supplement_chart.py, a separate Python program
-    /// on the player's machine) on one installed chart: it adds the parts the chart lacks (vocals, drums, bass;
-    /// keys has no charter yet) and never touches a hand-charted part. Nothing of the generator ships with the game;
+    /// on the player's machine) on one installed chart: it adds the parts the chart lacks (vocals, drums, bass,
+    /// keys) and never touches a hand-charted part. Nothing of the generator ships with the game;
     /// this is the same "run the player's program" pattern as <see cref="OnyxConverter"/>. Pure C# (no Unity).
     /// <para>
     /// The script prints one JSON object per line on stdout: <c>progress</c> (stage, fraction, message),
@@ -50,7 +50,10 @@ namespace YARG.Downloads
         public const string SCRIPT = "scripts/supplement_chart.py";
         public const string DEFAULT_PARTS = "vocals,drums,bass,keys";
 
-        /// <summary>Separation, vocal alignment and three charters on a laptop GPU: minutes, not hours.</summary>
+        /// <summary>
+        /// The longest the script may stay silent. It reports every step, and every 15 s while it waits for free memory,
+        /// so a long wait is not a hang.
+        /// </summary>
         private const int TIMEOUT_MS = 60 * 60 * 1000;
         private const int KEEP_STDERR_LINES = 30;
 
@@ -190,8 +193,10 @@ namespace YARG.Downloads
             info.EnvironmentVariables["PYTHONPATH"] = generator;
 
             using var process = new Process { StartInfo = info };
+            var silence = Stopwatch.StartNew();
             process.OutputDataReceived += (_, e) =>
             {
+                lock (silence) silence.Restart();
                 var ev = ParseLine(e.Data);
                 if (ev == null) return;
                 lock (outcome)
@@ -239,14 +244,15 @@ namespace YARG.Downloads
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
 
-            var watch = Stopwatch.StartNew();
             while (!process.WaitForExit(250))
             {
-                if (cancellationToken.IsCancellationRequested || watch.ElapsedMilliseconds > TIMEOUT_MS)
+                bool hangs;
+                lock (silence) hangs = silence.ElapsedMilliseconds > TIMEOUT_MS;
+                if (cancellationToken.IsCancellationRequested || hangs)
                 {
                     KillTree(process);
                     cancellationToken.ThrowIfCancellationRequested();
-                    throw new ChartSourceException("The supplement took over an hour and was stopped.");
+                    throw new ChartSourceException("The generator said nothing for an hour and was stopped.");
                 }
             }
 
