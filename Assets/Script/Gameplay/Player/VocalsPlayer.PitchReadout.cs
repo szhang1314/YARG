@@ -5,7 +5,7 @@ using YARG.Settings;
 
 namespace YARG.Gameplay.Player
 {
-    // QoL: the note being sung ("F#4"), on the wheel at the left edge of the lane or beside the sing needle.
+    // QoL: live pitch readout beside the sing needle ("F#4").
     public partial class VocalsPlayer
     {
         private static readonly string[] SharpNoteNames =
@@ -20,53 +20,48 @@ namespace YARG.Gameplay.Player
         private const float READOUT_RIGHT_EDGE = -0.6f;
 
         private static readonly Color ReadoutColor = new(1f, 1f, 1f, 0.9f);
-        public static readonly Color OnPitchColor = new Color32(0x7C, 0xE3, 0x8B, 0xFF);
+        private static readonly Color OnPitchColor = new Color32(0x7C, 0xE3, 0x8B, 0xFF);
 
         private TextMeshPro _pitchReadout;
         private string _pitchReadoutText;
 
-        /// <summary>The name and octave of a note: 60 is C and 4.</summary>
-        public static (string Name, int Octave) GetNoteName(int pitch) =>
-            (SharpNoteNames[(pitch % 12 + 12) % 12], Mathf.FloorToInt(pitch / 12f) - 1);
-
         /// <summary>
-        /// The note being sung, with its real octave; green while it is on the target. A single singer has it on the
-        /// wheel. Several have it beside their own needle, where it is shown and hidden with the needle.
+        /// The note being sung, with its real octave; green while it is on the target. Shown and hidden with the needle.
         /// </summary>
         private void UpdatePitchReadout(VocalNote target, float targetPitch, float sung)
         {
-            bool isOnTarget = target is not null && !target.IsNonPitched && targetPitch >= 0f &&
-                Mathf.Abs(GetPitchDistanceIgnoringOctave(targetPitch, sung).Distance) * 100f <= ON_PITCH_CENTS;
-
-            var wheel = GameManager.VocalTrack.NoteWheel;
-            if (wheel != null) wheel.Sing(sung, isOnTarget);
-
-            if (wheel != null || !SettingsManager.Settings.ShowVocalPitchReadout.Value)
+            bool show = SettingsManager.Settings.ShowVocalPitchReadout.Value;
+            if (!show)
             {
-                if (_pitchReadout != null) _pitchReadout.gameObject.SetActive(false);
+                HidePitchReadout();
                 return;
             }
 
             if (_pitchReadout == null && !CreatePitchReadout()) return;
             _pitchReadout.gameObject.SetActive(true);
 
-            var (name, octave) = GetNoteName(Mathf.RoundToInt(sung));
-            string text = name + octave;
+            int nearest = Mathf.RoundToInt(sung);
+            string text = SharpNoteNames[(nearest % 12 + 12) % 12] + (Mathf.FloorToInt(nearest / 12f) - 1);
+            var color = ReadoutColor;
+
+            if (target is not null && !target.IsNonPitched && targetPitch >= 0f)
+            {
+                (float distance, _) = GetPitchDistanceIgnoringOctave(targetPitch, sung);
+                if (Mathf.Abs(distance) * 100f <= ON_PITCH_CENTS) color = OnPitchColor;
+            }
+
             if (text != _pitchReadoutText)
             {
                 _pitchReadoutText = text;
                 _pitchReadout.text = text;
             }
 
-            _pitchReadout.color = isOnTarget ? OnPitchColor : ReadoutColor;
+            _pitchReadout.color = color;
         }
 
         private void HidePitchReadout()
         {
             if (_pitchReadout != null) _pitchReadout.gameObject.SetActive(false);
-
-            var wheel = GameManager.VocalTrack.NoteWheel;
-            if (wheel != null) wheel.Rest();
         }
 
         private bool CreatePitchReadout()

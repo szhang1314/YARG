@@ -3,15 +3,13 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using YARG.Core.Chart;
-using YARG.Gameplay.HUD;
 using YARG.Gameplay.Visuals;
 using YARG.Helpers.Extensions;
-using YARG.Menu.QolKit;
 using YARG.Settings;
 
 namespace YARG.Gameplay.Player
 {
-    // QoL vocal lane view: phrase-following pitch ranges, the wheel with the note being sung, and pitch labels.
+    // QoL vocal lane view: phrase-following pitch ranges and pitch labels.
     public partial class VocalTrack
     {
         /// <summary>
@@ -64,16 +62,6 @@ namespace YARG.Gameplay.Player
             (new[] { 0, 7 }, 5),                 // C, G
             (new[] { 0 }, 12),                   // C only
         };
-
-        /// <summary>
-        /// The wheel that shows the note being sung. There is none (null) when it is switched off, or with several
-        /// singers, who each have their note beside their own needle.
-        /// </summary>
-        public VocalNoteWheel NoteWheel => _isNoteWheelShown ? _noteWheel : null;
-
-        private VocalNoteWheel _noteWheel;
-        private RectTransform _noteArea;
-        private bool _isNoteWheelShown;
 
         private Transform _pitchLabelContainer;
         private readonly List<TextMeshPro> _pitchLabels = new();
@@ -267,68 +255,11 @@ namespace YARG.Gameplay.Player
         }
 
         /// <summary>
-        /// Shows or hides the wheel and keeps it on the part of the lane that has the notes: above the lyrics, and
-        /// below those at the top in harmonies.
-        /// </summary>
-        private void UpdateNoteWheel()
-        {
-            _isNoteWheelShown = SettingsManager.Settings.ShowVocalPitchReadout.Value && _vocalPlayers.Count == 1;
-            if (_noteWheel == null)
-            {
-                if (!_isNoteWheelShown)
-                {
-                    return;
-                }
-
-                _noteArea = QolLayout.Rect("Note Area", _vocalsImage);
-                _noteArea.SetAsFirstSibling();
-                _noteWheel = VocalNoteWheel.Create(_noteArea, GetFirstPitch(_vocalPlayers[0].Player.Profile.HarmonyIndex));
-            }
-
-            _noteArea.gameObject.SetActive(_isNoteWheelShown);
-
-            float bottom = GetHeightOnImage(TRACK_BOTTOM);
-            float top = GetHeightOnImage(_currentTrackTop);
-            if (_noteArea.anchorMin.y != bottom || _noteArea.anchorMax.y != top)
-            {
-                _noteArea.Anchor(0f, bottom, 1f, top);
-            }
-        }
-
-        /// <summary>
-        /// Where a position on the lane is on the screen, as a share of the height of the lane's image. The lane itself
-        /// is drawn right below the stats, which is not exactly where the image is.
-        /// </summary>
-        private float GetHeightOnImage(float notePosition)
-        {
-            var position = _notePools[0].transform.TransformPoint(0f, 0f, notePosition);
-            var image = _vocalsImage.ToScreenSpace();
-            return (_trackCamera.WorldToViewportPoint(position).y * Screen.height - image.yMin) / image.height;
-        }
-
-        /// <summary>The first note there is to sing, C4 if there is none.</summary>
-        private float GetFirstPitch(int partIndex)
-        {
-            foreach (var phrase in _vocalsTrack.Parts[partIndex].NotePhrases)
-            {
-                foreach (var note in phrase.PhraseParentNote.ChildNotes)
-                {
-                    if (!note.IsPercussion && !note.IsNonPitched)
-                    {
-                        return note.Pitch;
-                    }
-                }
-            }
-
-            return 60f;
-        }
-
-        /// <summary>
-        /// Draws note names along the left edge of the lane for the current view range, unless the wheel is there.
+        /// Draws note names along the left edge of the lane for the current view range.
         /// </summary>
         private void UpdatePitchLabels()
         {
-            bool show = SettingsManager.Settings.ShowVocalPitchLabels.Value && !_isNoteWheelShown;
+            bool show = SettingsManager.Settings.ShowVocalPitchLabels.Value;
             if (_pitchLabelContainer == null)
             {
                 if (!show)
