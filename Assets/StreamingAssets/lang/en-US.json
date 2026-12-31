@@ -2221,8 +2221,8 @@
                 "Description": "If enabled, note names are shown along the left edge of the vocal lane. C notes also show their octave (C4 is middle C). More names appear as the lane gets taller or more zoomed in."
             },
             "ShowVocalPitchReadout": {
-                "Name": "Show Note Wheel",
-                "Description": "If enabled, a wheel turns to the note you are singing, in place of the pitch labels. It is green when you are on the target. Several singers have their note beside their own arrow."
+                "Name": "Show Live Pitch Readout",
+                "Description": "If enabled, the note you are singing (e.g. F#4) is shown beside the pitch arrow. It turns green when you are on the target note."
             },
             "EnableTrackEffects": {
                 "Name": "Enable Track Effects",

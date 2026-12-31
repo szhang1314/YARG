@@ -1,7 +1,6 @@
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-using YARG.Gameplay.HUD;
 using YARG.Gameplay.Player;
 using YARG.Menu.Settings;
 using YARG.Settings.Customization;
@@ -205,17 +204,9 @@ namespace YARG.Settings.Preview
                 lyric.rectTransform.pivot = new Vector2(0f, 0.5f);
             }
 
-            // A single singer has the wheel, or the pitch labels when it is switched off
-            if (settings.ShowVocalPitchReadout.Value)
+            // Pitch labels, chosen and placed the same way as VocalTrack.UpdatePitchLabels
+            if (settings.ShowVocalPitchLabels.Value)
             {
-                var area = NewRect("Note Area", _content);
-                area.anchoredPosition = new Vector2(0f, pitchBottom);
-                area.sizeDelta = new Vector2(width, pitchTop - pitchBottom);
-                VocalNoteWheel.Create(area, SampleNotes[0].Pitch);
-            }
-            else if (settings.ShowVocalPitchLabels.Value)
-            {
-                // Chosen and placed the same way as VocalTrack.UpdatePitchLabels
                 int level = VocalTrack.GetPitchLabelLevel(semitoneHeight * laneHeight);
                 float labelFontPixels = VocalTrack.PITCH_LABEL_FONT_SIZE * WORLD_UNITS_PER_FONT_POINT * unitsX;
                 float halfLabel = VocalTrack.PITCH_LABEL_MIN_SPACING / 2f * unitsX;
