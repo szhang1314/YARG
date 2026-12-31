@@ -549,6 +549,7 @@ namespace YARG.Gameplay.Player
                 }
             }
 
+            UpdateNoteWheel();
             UpdatePitchLabels();
 
             // Try to spawn lyrics and notes

@@ -96,6 +96,26 @@ These QoL changes avoid touching `.unity`/`.prefab` files where possible.
 
 ## Changelog
 
+### qol/note-wheel (based on master, 2026-12-30)
+
+**The note being sung is on a half wheel at the left edge of the vocal lane.** Before, it was a label beside the pitch
+arrow that jumped from one note to the next. The wheel turns with the voice, so the notes of the scale roll by on the way:
+higher ones come in from the top. The middle one is white while singing, green on the target (within 10 cents, as before)
+and grey when nobody sings; the wheel then rests at the last note, and before the first at the first note there is to sing.
+
+- Setting **Show Note Wheel** (Settings > Graphics > Gameplay, on by default; `ShowVocalPitchReadout`, the label's old
+  setting, so a choice made earlier stays). The pitch labels along the left edge come back when it is off. The settings
+  preview shows the wheel too.
+- One singer has the wheel. With several, each keeps the label beside their own arrow, as there is one left edge.
+- It is drawn on the HUD over the lane, only as high as the notes, so it never covers lyrics (in harmonies it is smaller).
+  Where that is comes from the lane's camera in every frame, so it holds for any window size and Vocal Lane Height. Its
+  pictures are made in code when the first song starts.
+- It follows the voice by 0.08 s (`TURN_TIME`), which hides the shaking of a real voice. After a jump of more than an
+  octave it skips the notes in between.
+
+Files: `Assets/Script/Gameplay/HUD/VocalNoteWheel.cs` (new), `VocalTrack.LaneView.cs` (when and where it is shown),
+`VocalsPlayer.PitchReadout.cs` (what it shows), `VocalLanePreview.cs`, `en-US.json`.
+
 ### Combo scoring (on qol/all, 2026-12-23)
 
 **One multiplier, built by the combo, for every instrument, and a results screen that shows how well notes were
