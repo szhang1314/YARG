@@ -119,6 +119,23 @@ press raised an error (18 of them in the first log).
 
 Files: `Menu/ScoreScreen/ScoreScreenMenu.cs`, `Menu/Persistent/DialogManager.cs`, `en-US.json`.
 
+**B) Nothing is drawn behind the highway.** What could be there, all loaded in one place for Quickplay, practice and
+replays (`VenueLoader.GetVenue`): the song's own background (a `bg.yarground` venue; a video named in song.ini or called
+`bg`, `background` or `video` `.mp4/.mov/.webm`; an image `bg` or `background` `.png/.jpg`), a file from the venue folder,
+and YARG's default venue, which every other song got. Stock has a switch for each of the three; they are now ON by
+default, and in the player's settings.json (copy: `settings.json.before-play-fixes`).
+
+- With all three on, the screen behind the highway is plain black: the scene's own camera clears to black, and the
+  background image, the dimmer and the venue picture stay switched off.
+- To get one back: **Settings > General > Venues/Backgrounds**, switch off *Disable Per-Song Backgrounds* (the song's
+  own), *Disable Global Backgrounds* (the venue folder) or *Disable Default Background* (the default venue). All three
+  are in plain sight now; stock hides two of them under the advanced settings.
+- Not a background, and unchanged: a chart's own highway picture (Graphics > Skins > *Use Chart Skins*), which lies on
+  the highway, not behind it. Of 1,548 songs looked at (folders and .sng files), 52 had an image, 9 a video and 1 its own
+  highway picture (Floral and Fading).
+
+Files: `Settings/SettingsManager.Settings.cs` (defaults), `SettingsManager.cs` (the two switches shown).
+
 ### qol/drum-calibration (based on master, 2026-12-31)
 
 **Drums can be calibrated, separately from guitar.** The calibrator only listened to menu buttons, and a MIDI kit has none

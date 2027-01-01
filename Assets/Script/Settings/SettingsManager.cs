@@ -38,8 +38,9 @@ namespace YARG.Settings
 
                 new HeaderMetadata("Venues"),
                 new ButtonRowMetadata(nameof(Settings.OpenVenueFolder)),
-                new FieldMetadata(nameof(Settings.DisableDefaultBackground), isAdvanced: true),
-                new FieldMetadata(nameof(Settings.DisableGlobalBackgrounds), isAdvanced: true),
+                // QoL fork: all three are on by default, so all three are in plain sight (stock hides two as advanced)
+                nameof(Settings.DisableDefaultBackground),
+                nameof(Settings.DisableGlobalBackgrounds),
                 nameof(Settings.DisablePerSongBackgrounds),
                 nameof(Settings.GlobalBackgroundMode),
                 nameof(Settings.GlobalBackgroundFixedFile),
