@@ -249,6 +249,14 @@ download, library rescan), `ChartQueuePanel.cs` (the list), `ChartSupplementFeed
 lookup), `SupplementPopup.cs` (the popup, in the game's own dialog frame: `QolKit/QolDialog.cs`), `ChartDownloadMenu.cs`
 (button, focus), `MenuManager.cs` (`CurrentMenu`), `SettingsManager*.cs` (two toggles and two hidden paths), `en-US.json`.
 
+### qol/add-songs-parts
+
+**Add Songs shows the parts an Encore chart really has.** It showed the `diff_*` values the charter typed into song.ini,
+which can name parts without a note ("Floral and Fading" by aRandumDude: guitar only, listed with bass, drums and keys).
+Encore also scans the notes (`notesData`), and that now decides; a part without a stated difficulty shows 0. In a sample of
+167 charts (2027-01-01) 8 claimed parts they lack and 4 had vocals they didn't list; four downloaded files matched the
+scan. RhythmVerse charts still show what the uploader entered. File: `Assets/Script/Downloads/EncoreProtocol.cs`.
+
 ### qol/download-formats (based on qol/all)
 
 **Every file type Add Songs downloads now ends up playable: .rar/.7z are extracted, and Rock Band files with

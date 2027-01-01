@@ -17,7 +17,8 @@ namespace YARG.Downloads
         public const int    PER_PAGE            = 25;
 
         /// <summary>
-        /// Every diff_* field Encore reports, in display order. -1 means the chart lacks that part.
+        /// Every diff_* field Encore reports, in display order. They are what the charter typed into song.ini, which
+        /// can name parts the chart doesn't have: see <see cref="PartDifficulty"/>.
         /// </summary>
         public static readonly string[] PartFields =
         {
@@ -180,10 +181,11 @@ namespace YARG.Downloads
                     string md5 = Str(item, "md5");
                     if (!IsMd5(md5)) continue;
 
+                    var notes = item["notesData"] as JObject;
                     var parts = new List<ChartPartDifficulty>();
                     foreach (string part in PartFields)
                     {
-                        int difficulty = Diff(item, "diff_" + part);
+                        int difficulty = PartDifficulty(item, notes, part);
                         if (difficulty >= 0)
                         {
                             parts.Add(new ChartPartDifficulty(part, difficulty));
@@ -204,11 +206,11 @@ namespace YARG.Downloads
                         AlbumArtId         = IsMd5(art) ? art.ToLowerInvariant() : string.Empty,
                         Parts              = parts,
                         LengthMs           = Long(item, "song_length"),
-                        DiffGuitar         = Diff(item, "diff_guitar"),
-                        DiffBass           = Diff(item, "diff_bass"),
-                        DiffDrums          = Diff(item, "diff_drums"),
-                        DiffKeys           = Diff(item, "diff_keys"),
-                        DiffVocals         = Diff(item, "diff_vocals"),
+                        DiffGuitar         = PartDifficulty(item, notes, "guitar"),
+                        DiffBass           = PartDifficulty(item, notes, "bass"),
+                        DiffDrums          = PartDifficulty(item, notes, "drums"),
+                        DiffKeys           = PartDifficulty(item, notes, "keys"),
+                        DiffVocals         = PartDifficulty(item, notes, "vocals"),
                         HasVideoBackground = item["hasVideoBackground"]?.Type == JTokenType.Boolean
                             && item["hasVideoBackground"].Value<bool>(),
                     });
@@ -254,6 +256,33 @@ namespace YARG.Downloads
                 if (!hex) return false;
             }
             return true;
+        }
+
+        /// <summary>
+        /// The part's difficulty, or -1 when the chart lacks it. Encore also scans the notes themselves
+        /// (notesData), and that decides which parts there are; a part without a stated difficulty gets 0.
+        /// </summary>
+        private static int PartDifficulty(JObject item, JObject notes, string part)
+        {
+            int stated = Diff(item, "diff_" + part);
+            if (part == "band" || notes?["instruments"] is not JArray instruments) return stated;
+
+            bool Has(string instrument)
+            {
+                foreach (var token in instruments)
+                {
+                    if (token.ToString() == instrument) return true;
+                }
+                return false;
+            }
+
+            bool charted = part switch
+            {
+                "vocals"     => notes["hasVocals"]?.Type == JTokenType.Boolean && notes["hasVocals"].Value<bool>(),
+                "drums_real" => stated >= 0 && Has("drums"),
+                _            => Has(part.Replace("_", string.Empty)),
+            };
+            return charted ? Math.Max(stated, 0) : -1;
         }
 
         private static string Str(JObject obj, string key)
