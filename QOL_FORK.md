@@ -136,6 +136,15 @@ default, and in the player's settings.json (copy: `settings.json.before-play-fix
 
 Files: `Settings/SettingsManager.Settings.cs` (defaults), `SettingsManager.cs` (the two switches shown).
 
+**C) "Configure" is gone from a control's side panel.** That was stock 0.15's drum lane layout menu, behind the rows
+*4-Lane Drums Highway*, *Pro Drums Highway* and *5-Lane Drums Highway* in Players > Controls. The three rows are taken out
+of the list of rows a game mode shows (`GameModeExtensions.PossibleProfileSettings`), so no dead button is left; the menu
+and the prefabs are untouched. One saved layout was not the default: *temu drums*, 4-lane, in the order red, blue, yellow,
+green. It is back to red, yellow, blue, green in profiles.json (copy: `profiles.json.before-play-fixes`), because without
+the menu it could not have been changed any more.
+
+File: `Helpers/Extensions/GameModeExtensions.cs`.
+
 ### qol/drum-calibration (based on master, 2026-12-31)
 
 **Drums can be calibrated, separately from guitar.** The calibrator only listened to menu buttons, and a MIDI kit has none
