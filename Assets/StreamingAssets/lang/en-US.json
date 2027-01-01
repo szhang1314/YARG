@@ -122,7 +122,26 @@
     "Menu": {
         "Calibrator": {
             "Detected": "Detected",
-            "NotEnoughData": "There isn't enough data to get an accurate result.\nPress back to exit."
+            "NotEnoughData": "Not enough taps in time with the ticks. Nothing was changed.\nGo back and try again.",
+            "Question": "Which number do you want to set?",
+            "SoundRow": "The sound, for everybody: {0} ms",
+            "ControlRow": "{0}  ·  {1}  ·  own: {2} ms",
+            "SoundHelp": "For new speakers, a TV or Bluetooth: the sound comes out later for everybody.\nTap along on any instrument. Every control moves by the same amount.",
+            "ControlHelp": "For an instrument that feels early or late while the others are fine.\nTap along on {0}. Only its own number changes, on top of the sound.",
+            "MicrophoneHelp": "A microphone has nothing to tap on, so there is no test for it.\nIts number can be typed: Players → Controls → {0} → Input Calibration.",
+            "Picture": "The picture, for everybody: {0} ms (no test: Settings → Video Calibration)",
+            "NotConnected": "Not connected now: {0}",
+            "WaitSound": "The sound, for everybody\nTap along with the ticks, on any instrument.\nOne tap starts them.",
+            "WaitControl": "{0} only\nTap along with the ticks on it: any fret, key or pad.\nOne tap starts them.",
+            "WaitBack": "No tap for {0} seconds: back to the list.",
+            "ListeningTo": "Listening to {0}",
+            "NoControl": "a keyboard without a control",
+            "NothingHeard": "No tap came in from {0}. Is it switched on, and one of the active controls?",
+            "NothingHeardSound": "No tap came in.",
+            "ResultControl": "{0}: its own number is now {1} ms (was {2}).\nThe sound stays at {3} ms. Nobody else moved.",
+            "ResultSound": "The sound is now {0} ms (was {1}), for everybody.\nMeasured on {2}, which keeps its own {3} ms.",
+            "ResultSoundNoControl": "The sound is now {0} ms (was {1}), for everybody.",
+            "Taps": "{0} taps counted."
         },
         "Common": {
             "Apply": "Apply",
@@ -1500,7 +1519,7 @@
             "AudioCalibration": {
                 "Name": "Audio Calibration (ms)",
                 "PauseName": "Audio Calibration (ms)",
-                "Description": "Audio calibration in milliseconds. Use the calibrator to automatically calibrate. Higher values make the audio play earlier, while lower ones make the audio play later. Drums have their own value on top of this one: play the calibrator on the kit, or change Input Calibration in the drum profile."
+                "Description": "How many milliseconds early the music is sent out, for everybody, because sound takes time to leave the speakers. Higher: the music plays earlier. Measure it in the calibrator (The sound) after a change of speakers, TV or headphones. Every control adds its own number on top (its Input Calibration; the calibrator measures that too)."
             },
             "AccountForHardwareLatency": {
                 "Name": "Account For Audio Hardware Latency",
@@ -2013,12 +2032,12 @@
             "VideoCalibration": {
                 "Name": "Video Calibration (ms)",
                 "PauseName": "Video Calibration (ms)",
-                "Description": "Video calibration in milliseconds. Use the calibrator to automatically calibrate. This accounts for delays between the game's processing and the actual frame being displayed."
+                "Description": "How many milliseconds early the notes are drawn, for everybody, because a screen (a TV above all) takes time to show a picture. It only moves what you see, never what counts as a hit. There is no test for it: raise it until the notes cross the line on the beat you hear."
             },
             "AutoCalibrateAudio": {
                 "Name": "Auto Calibrate Audio",
                 "PauseName": "Auto Calibrate Audio",
-                "Description": "Automatically adjusts calibration during gameplay based on your input timing."
+                "Description": "While you play, moves your timing by how early or late you hit. A control with its own number (Input Calibration) gets the change there; one without moves Audio Calibration, and the controls that have their own number stay where they are. Scores are not saved while it is on."
             },
             "AutoCalibrateVideo": {
                 "Name": "Auto Calibrate Video",

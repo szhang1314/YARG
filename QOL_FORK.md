@@ -145,10 +145,76 @@ the menu it could not have been changed any more.
 
 File: `Helpers/Extensions/GameModeExtensions.cs`.
 
+**D) The calibrator sets one number at a time, for any control, and says which.**
+
+What the three calibrations do (read from `SongRunner`, `BasePlayer` and `TrackElement`):
+
+- The game has one clock, and notes are judged on it. Each number says how late something is against that clock.
+- **Audio Calibration** is the sound, one number for everybody. The music is sent out that many ms early, because
+  speakers play it late (Bluetooth, a TV and a soundbar most of all). Change it when the speakers or headphones change.
+- **Video Calibration** is the picture, one number for everybody. The notes are drawn that many ms early, because a
+  screen shows them late (a TV most of all). It never changes what counts as a hit, only what you see. Change it when
+  the notes cross the line before or after the beat you hear although your hits count. There is no test for it.
+- **Input Calibration** is one control (a guitar, a kit, a keyboard, a microphone: Players > Controls, side panel). Its
+  presses count as that many ms earlier, on top of the sound. For an instrument that comes in later than the others: a
+  wireless kit, a MIDI adapter, a Bluetooth controller.
+- Tapping along to ticks measures the sound and the instrument together, and nothing can tell the two apart. So the
+  calibrator asks which number the result goes into.
+
+The calibrator (Settings > General > Calibration > Open Calibrator):
+
+- Its first screen is a list of every number: **The sound, for everybody** (Audio Calibration), then every connected
+  control with its own number (Input Calibration, with a sign: +35), then the picture and the own numbers of controls
+  that are not connected. Up / Down choose a row, Green starts its test, and the chosen row is the only number that
+  changes.
+- **A control's row:** only that control may tap, on any fret, key or pad (a MIDI kit needs no menu buttons). Its own
+  number becomes *measured - sound*. Nobody else moves.
+- **The sound:** anything may tap, also a keyboard nobody plays on; whoever taps first is the one that counts. The sound
+  becomes *measured - that control's own number*. Every own number stays, so everybody moves by the same amount, which
+  is what new speakers do to everybody. A kit that was calibrated once is right again without a second test.
+- **A microphone** is listed with its number but has no test: there is nothing to tap. Its number can be typed in its
+  side panel. (Possible later: a clap test. The game already hears a clap, for percussion notes, in steps of 40 ms; but
+  the microphone also hears the ticks from the speakers, so it needs trying with a real one.)
+- While it listens, any button is a tap, so there is no Back: without a tap it returns to the list after 20 seconds.
+  The result screen names the number that changed, with its old value, and how many taps were counted.
+- **Auto Calibrate Audio** (pause menu) follows the same idea, as the drum rule of qol/drum-calibration did: it moves
+  the player it listened to and nobody else. A control with its own number (not 0) takes the change there. One at 0
+  follows the sound, so the sound moves, and the controls that have their own number are moved the other way and stay
+  where they were.
+- The tap count is now read better: several presses of one tap (a fret and the strum, a button bound for the menu and
+  for the game) count once; taps ahead of the tick give a negative number instead of a positive one; delays over 375 ms
+  are no longer folded back (stock read 450 ms as 300).
+
+Checked without a person: `tools/calibration-tests` (`dotnet run`, plain .NET 8, it compiles `CalibrationRules.cs`
+itself): 248 checks of the rule, of auto calibration in a band of four, and of the tap count, which gives stock's number
+in all 48 series where stock was right. Nobody has played the calibrator on a real instrument yet. To try:
+
+1. Settings > General > Calibration > Open Calibrator. The list shows *The sound, for everybody: 198 ms* and a row for
+   every control that is switched on, each with *own: 0 ms*.
+2. Choose *temu drums*, press Green on any other controller (or Enter), hit a pad once, then hit along with the ticks
+   for 15 seconds. Expected: "Listening to temu drums" under the count, then "temu drums: its own number is now ... ms
+   (was 0). The sound stays at 198 ms." with 12 or more taps counted. A number between -40 and +80 is plausible.
+3. The same on a guitar's row, tapping a fret or the strum bar.
+4. Back in the list: both own numbers are shown, and the sound is still 198.
+5. Play a song on the kit and on the guitar. Hits on the beat should read PERFECT more often than before, and not
+   drift to EARLY or LATE.
+6. Only if the speakers or the TV changed: choose *The sound*, tap on the main guitar. Expected: the sound changes,
+   the own numbers stay.
+7. To undo by hand: Audio Calibration is in Settings, each own number is *Input Calibration* in the control's side
+   panel (0 = none).
+
+Files: `Helpers/CalibrationRules.cs` (new: the arithmetic, plain C#), `Helpers/PlayerCalibration.cs`,
+`Helpers/AutoCalibrator.cs`, `Menu/Calibrator/Calibrator.cs` (the scene is stock: the screen is its one text and the help
+bar), `en-US.json`, `tools/calibration-tests/*` (new).
+
 ### qol/drum-calibration (based on master, 2026-12-31)
 
 **Drums can be calibrated, separately from guitar.** The calibrator only listened to menu buttons, and a MIDI kit has none
 bound, so it never heard the pads. It now listens to the pads of every connected drum profile as well.
+
+*The rule below, drums only, was made general a day later: every control can have its own number, and the calibrator
+asks which number to set. See qol/play-fixes, D. What stays from this branch: pads are heard, and presses are timed by
+their input time stamp.*
 
 - Calibrating on a **drum kit** sets *Input Calibration* of that drum profile, on top of the shared audio calibration.
 - Calibrating on **anything else** sets the shared *Audio Calibration*, as before. Drum profiles that were calibrated are

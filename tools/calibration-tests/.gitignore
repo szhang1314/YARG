@@ -1,0 +1,4 @@
+bin/
+obj/
+# The root .gitignore drops every project file (Unity writes its own); this one is ours
+!CalibrationTests.csproj

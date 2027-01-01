@@ -1,4 +1,4 @@
-using YARG.Core;
+using System.Collections.Generic;
 using YARG.Core.Game;
 using YARG.Player;
 using YARG.Settings;
@@ -6,67 +6,88 @@ using YARG.Settings;
 namespace YARG.Helpers
 {
     /// <summary>
-    /// Where a calibration result is kept. Drum kits lag differently from guitars, so a drum profile has an offset of its
-    /// own (<see cref="YargProfile.InputCalibrationMilliseconds"/>) on top of the shared audio calibration, which every
-    /// other instrument sets. Calibrating one never changes the timing of the other.
+    /// The calibration numbers and the two things that change them: the calibrator's tap test and auto calibration
+    /// during a song. Every control (a stock YARG profile: a guitar, a kit, a keyboard, a microphone) is judged
+    /// <c>sound + own</c> milliseconds late: the sound is the Audio Calibration setting, shared by everybody, and own
+    /// is the control's Input Calibration (<see cref="YargProfile.InputCalibrationMilliseconds"/>). The arithmetic is
+    /// in <see cref="CalibrationRules"/>.
     /// </summary>
     public static class PlayerCalibration
     {
-        public static bool HasOwnOffset(YargProfile profile) =>
-            profile?.GameMode is GameMode.FourLaneDrums or GameMode.FiveLaneDrums or GameMode.EliteDrums;
+        /// <summary>The number everybody shares: the Audio Calibration setting.</summary>
+        public static int Sound => SettingsManager.Settings.AudioCalibration.Value;
+
+        /// <summary>The Video Calibration setting. Nothing here changes it.</summary>
+        public static int Picture => SettingsManager.Settings.VideoCalibration.Value;
+
+        /// <summary>The control's own number, on top of the sound.</summary>
+        public static int Own(YargProfile profile) => (int) (profile?.InputCalibrationMilliseconds ?? 0);
 
         /// <summary>
-        /// Saves how late this player's hits arrive after the sound was sent out.
+        /// Whether the control has a number of its own. At 0 it follows the sound.
         /// </summary>
-        /// <param name="profile">The player's profile, or null for a keyboard without one.</param>
-        /// <param name="latencyMs">The delay, on the same scale as the audio calibration setting.</param>
-        /// <returns>The value that was stored.</returns>
-        public static int SetLatency(YargProfile profile, int latencyMs)
+        public static bool HasOwnNumber(YargProfile profile) => Own(profile) != 0;
+
+        /// <summary>
+        /// Stores the result of a tap test.
+        /// </summary>
+        /// <param name="target">The number the player chose to set. A device without a control (a keyboard nobody
+        /// plays on) can only set the sound.</param>
+        /// <param name="profile">The control that tapped, or null for a device without one.</param>
+        /// <param name="measuredMs">How late the taps were behind the ticks, on the scale of the Audio Calibration
+        /// setting.</param>
+        /// <returns>The shared number and the control's own number afterwards.</returns>
+        public static (int Sound, int Own) SetFromTapTest(CalibrationTarget target, YargProfile profile, int measuredMs)
         {
-            if (HasOwnOffset(profile))
+            if (profile is null)
             {
-                profile.InputCalibrationMilliseconds = latencyMs - SettingsManager.Settings.AudioCalibration.Value;
-                return (int) profile.InputCalibrationMilliseconds;
+                target = CalibrationTarget.Sound;
             }
 
-            int audio = latencyMs - (int) (profile?.InputCalibrationMilliseconds ?? 0);
-            SetAudioCalibration(audio);
-            return audio;
+            var (sound, own) = CalibrationRules.FromTapTest(target, measuredMs, Sound, Own(profile));
+
+            SettingsManager.Settings.AudioCalibration.Value = sound;
+            if (profile is not null)
+            {
+                profile.InputCalibrationMilliseconds = own;
+            }
+
+            return (sound, own);
         }
 
         /// <summary>
-        /// Moves this player's calibration by the given amount.
+        /// Auto calibration: moves the timing of the player it listened to by the given amount, and nobody else's
+        /// (<see cref="CalibrationRules.AutoStep"/>).
         /// </summary>
-        /// <returns>The new value.</returns>
-        public static int Adjust(YargProfile profile, int changeMs)
+        /// <returns>The number that moved: the control's own if it has one, else the sound.</returns>
+        public static int AutoAdjust(YargProfile profile, int changeMs)
         {
-            if (HasOwnOffset(profile))
+            // Every control there is, connected or not: one that is not playing now must stay where it is as well
+            var profiles = new List<YargProfile>(PlayerContainer.Profiles);
+            int player = profiles.IndexOf(profile);
+            if (player < 0)
             {
-                profile.InputCalibrationMilliseconds += changeMs;
-                return (int) profile.InputCalibrationMilliseconds;
+                // The player of a replay is not one of ours
+                player = profiles.Count;
+                profiles.Add(profile);
             }
 
-            int audio = SettingsManager.Settings.AudioCalibration.Value + changeMs;
-            SetAudioCalibration(audio);
-            return audio;
-        }
-
-        /// <summary>
-        /// Sets the shared audio calibration. Calibrated drum profiles are moved the other way, so they stay where they
-        /// are; those that were never calibrated (offset 0) keep following the shared value.
-        /// </summary>
-        private static void SetAudioCalibration(int value)
-        {
-            int change = value - SettingsManager.Settings.AudioCalibration.Value;
-            SettingsManager.Settings.AudioCalibration.Value = value;
-
-            foreach (var profile in PlayerContainer.Profiles)
+            var owns = new long[profiles.Count];
+            for (int i = 0; i < owns.Length; i++)
             {
-                if (HasOwnOffset(profile) && profile.InputCalibrationMilliseconds != 0)
-                {
-                    profile.InputCalibrationMilliseconds -= change;
-                }
+                owns[i] = profiles[i].InputCalibrationMilliseconds;
             }
+
+            bool hadOwnNumber = owns[player] != 0;
+            int sound = CalibrationRules.AutoStep(changeMs, Sound, owns, player);
+
+            SettingsManager.Settings.AudioCalibration.Value = sound;
+            for (int i = 0; i < owns.Length; i++)
+            {
+                profiles[i].InputCalibrationMilliseconds = owns[i];
+            }
+
+            return hadOwnNumber ? (int) owns[player] : sound;
         }
     }
 }
