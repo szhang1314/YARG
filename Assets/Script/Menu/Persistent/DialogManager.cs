@@ -107,7 +107,8 @@ namespace YARG.Menu.Persistent
 
             if (player == null)
             {
-                ShowMessage("Error", "Player not found for this profile. Please report on Discord.");
+                // QoL fork: no "Please report on Discord" (that is YARG's Discord, and this is not YARG's build)
+                ShowMessage("Error", "Player not found for this profile.");
                 return null;
             }
 

@@ -100,7 +100,14 @@ namespace YARG.Menu.ScoreScreen
 
             var scoreScreenStats = GlobalVariables.State.ScoreScreenStats.Value;
 
-#if UNITY_EDITOR || YARG_NIGHTLY_BUILD || YARG_TEST_BUILD
+            // QoL fork: the replay check after every song is off (it ran in every test build, which is what the fork
+            // plays). It simulated the finished song again and, on any difference (3 ms of Star Power time, a few
+            // vocal ticks), showed "Inconsistent Replay Results! ... report this issue to the YARG developers". That
+            // dialog opened here, before this screen pushed its own buttons in SetNavigationScheme(), so closing it
+            // popped this screen's buttons instead of the dialog's: no Continue any more, every press threw, and the
+            // game had to be closed. YARG_REPLAY_CHECK is defined nowhere; whoever defines it must show the dialog
+            // after SetNavigationScheme(). Replays are still saved, and GameManager still uses ReplayAnalyzer.
+#if YARG_REPLAY_CHECK
             // Do analysis of replay before showing any score data
             // This will make it so that if the analysis takes a while the screen is blank
             // (kinda like a loading screen)

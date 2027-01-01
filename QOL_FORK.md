@@ -96,6 +96,29 @@ These QoL changes avoid touching `.unity`/`.prefab` files where possible.
 
 ## Changelog
 
+### qol/play-fixes (based on qol/add-songs-parts, 2027-01-01)
+
+Fixes for playing. Each one first looks at what the game can already do.
+
+**A) The replay check after every song is off.** Test builds (what this fork plays) simulated every finished song a second
+time and compared the result with the real run. On any difference they showed "Inconsistent Replay Results! ... Please
+report this issue to the YARG developers". In the logs of 2026-12-25 to 2027-01-01 that happened after 4 of 56 songs: once
+a guitar whose Star Power time differed by 3 ms, three times vocals, which the simulation judges a little differently.
+All four times the game was closed within two minutes. The dialog opened before the score screen had put up its own
+buttons, so closing it took away the score screen's buttons instead of the dialog's: no Continue any more, and every
+press raised an error (18 of them in the first log).
+
+- The check and its two dialogs are compiled out: `#if YARG_REPLAY_CHECK` in `ScoreScreenMenu.cs`, which nothing defines.
+  Replays are saved and watched as before, and the band score with bots still comes from the simulation (`GameManager`).
+- Also out: "Please report on Discord" in the quick-binding error, and the request to report bugs on YARG's Discord or
+  GitHub in the main menu's welcome text.
+- Left as they are: History's **Analyze** (Yellow; it only writes its result to the log), the "Replays Are In Beta"
+  notice, the Discord / Twitter / GitHub buttons of the main menu, Discord Rich Presence (General > Other), and the
+  downloads of source icons and the genre list from YARG's GitHub (nothing is sent there). Unity's own crash and usage
+  reporting is off in the project settings.
+
+Files: `Menu/ScoreScreen/ScoreScreenMenu.cs`, `Menu/Persistent/DialogManager.cs`, `en-US.json`.
+
 ### qol/drum-calibration (based on master, 2026-12-31)
 
 **Drums can be calibrated, separately from guitar.** The calibrator only listened to menu buttons, and a MIDI kit has none
