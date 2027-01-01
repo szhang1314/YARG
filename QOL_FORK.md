@@ -96,6 +96,24 @@ These QoL changes avoid touching `.unity`/`.prefab` files where possible.
 
 ## Changelog
 
+### qol/drum-calibration (based on master, 2026-12-31)
+
+**Drums can be calibrated, separately from guitar.** The calibrator only listened to menu buttons, and a MIDI kit has none
+bound, so it never heard the pads. It now listens to the pads of every connected drum profile as well.
+
+- Calibrating on a **drum kit** sets *Input Calibration* of that drum profile, on top of the shared audio calibration.
+- Calibrating on **anything else** sets the shared *Audio Calibration*, as before. Drum profiles that were calibrated are
+  moved the other way, so their timing stays as it was; one that never was (0) follows the shared value.
+- Changing *Audio Calibration* by hand moves everybody, drums included: that is the one to use for new speakers.
+- *Auto Calibrate Audio* in the pause menu follows the same rule, and no longer takes a player's own offset for an error.
+- Presses are timed by their input time stamp, as during a song, not by the frame that noticed them.
+
+**Recommendations know generated charts again.** The song key strips today's title tag, `(v/g/d) (HH:MM MM/DD)`; before, such
+a song never matched its entry in `similarity.json`.
+
+Files: `Assets/Script/Helpers/PlayerCalibration.cs` (new), `AutoCalibrator.cs`, `Menu/Calibrator/Calibrator.cs`,
+`BasePlayer.cs`, `Song/Recommendations/SongKey.cs`.
+
 ### qol/note-names (based on master, 2026-12-31)
 
 **Vocals: the note names along the left edge of the lane are the guide again.** The half wheel that turned with the voice

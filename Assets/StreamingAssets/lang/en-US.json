@@ -1500,7 +1500,7 @@
             "AudioCalibration": {
                 "Name": "Audio Calibration (ms)",
                 "PauseName": "Audio Calibration (ms)",
-                "Description": "Audio calibration in milliseconds. Use the calibrator to automatically calibrate. Higher values make the audio play earlier, while lower ones make the audio play later."
+                "Description": "Audio calibration in milliseconds. Use the calibrator to automatically calibrate. Higher values make the audio play earlier, while lower ones make the audio play later. Drums have their own value on top of this one: play the calibrator on the kit, or change Input Calibration in the drum profile."
             },
             "AccountForHardwareLatency": {
                 "Name": "Account For Audio Hardware Latency",

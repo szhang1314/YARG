@@ -268,7 +268,7 @@ namespace YARG.Gameplay.Player
 
             SongLength = (float) chart.GetEndTime();
 
-            _autoCalibrator = new AutoCalibrator(GameManager);
+            _autoCalibrator = new AutoCalibrator(GameManager, Player.Profile);
         }
 
         protected override void FinishDestruction()

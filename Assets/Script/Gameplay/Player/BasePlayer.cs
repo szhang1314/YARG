@@ -302,6 +302,13 @@ namespace YARG.Gameplay.Player
                 }
             }
 
+            // Auto calibration can raise this player's offset during a song, which puts this frame behind the engine.
+            // It cannot go back, so let the song catch up; presses stay queued until then.
+            if (!Player.IsReplay && time < BaseEngine.CurrentTime)
+            {
+                return;
+            }
+
             BaseEngine.Update(time);
             Scorer?.Update();
         }

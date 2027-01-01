@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using YARG.Core.Logging;
+using YARG.Core.Game;
 using YARG.Settings;
 
 using YARG.Gameplay;
@@ -23,6 +23,7 @@ namespace YARG.Helpers
 
         private readonly List<double> _accuracyList = new();
         private readonly GameManager _gameManager;
+        private readonly YargProfile _profile;
 
         private int _calibration;
 
@@ -45,9 +46,15 @@ namespace YARG.Helpers
             : AutoVideoSetting.Value ? CalibrationType.VIDEO
                                        : CalibrationType.DISABLED;
 
-        public AutoCalibrator(GameManager gameManager)
+        private string CalibrationName =>
+            !IsCalibratingAudio                          ? "Video"
+            : PlayerCalibration.HasOwnOffset(_profile) ? "Drum"
+                                                       : "Audio";
+
+        public AutoCalibrator(GameManager gameManager, YargProfile profile)
         {
             _gameManager = gameManager;
+            _profile = profile;
             AutoAudioSetting.OnChange += OnAutoCalibrateAudioChanged;
             AutoVideoSetting.OnChange += OnAutoCalibrateVideoChanged;
         }
@@ -85,7 +92,9 @@ namespace YARG.Helpers
             _accuracyList.Clear();
             if (IsCalibratingAudio)
             {
-                _calibration = AudioCalibrationSetting.Value;
+                _calibration = PlayerCalibration.HasOwnOffset(_profile)
+                    ? (int) _profile.InputCalibrationMilliseconds
+                    : AudioCalibrationSetting.Value;
             }
             else if (IsCalibratingVideo)
             {
@@ -100,7 +109,8 @@ namespace YARG.Helpers
                 return;
             }
 
-            double accuracy = (_gameManager.InputTime - noteTime) * 1000;
+            // What the player's own offset already corrects is not an error
+            double accuracy = (_gameManager.InputTime - noteTime) * 1000 - _profile.InputCalibrationMilliseconds;
             _accuracyList.Add(accuracy);
 
             if (_accuracyList.Count < SAMPLE_SIZE)
@@ -127,12 +137,12 @@ namespace YARG.Helpers
 
         private void ApplyAdjustment(int adjustment)
         {
-            _calibration += adjustment;
             if (CalibrationMode == CalibrationType.AUDIO)
             {
-                AudioCalibrationSetting.Value = _calibration;
+                _calibration = PlayerCalibration.Adjust(_profile, adjustment);
             } else if (CalibrationMode == CalibrationType.VIDEO)
             {
+                _calibration += adjustment;
                 VideoCalibrationSetting.Value = _calibration;
             }
             _gameManager.UpdateCalibration();
@@ -140,14 +150,12 @@ namespace YARG.Helpers
 
         private void NotifyCalibrationUpdated()
         {
-            var type = IsCalibratingAudio ? "Audio" : "Video";
-            ToastManager.ToastMessage($"{type} calibration updated: {_calibration} ms");
+            ToastManager.ToastMessage($"{CalibrationName} calibration updated: {_calibration} ms");
         }
 
         private void NotifyCalibrationStable()
         {
-            var type = IsCalibratingAudio ? "Audio" : "Video";
-            ToastManager.ToastSuccess($"{type} calibration stable ({_calibration} ms)");
+            ToastManager.ToastSuccess($"{CalibrationName} calibration stable ({_calibration} ms)");
         }
 
         // Removes hits near the edges of the hit window.  We find the "middle 50%" of the data (Q1 to Q3),

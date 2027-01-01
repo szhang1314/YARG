@@ -6,7 +6,9 @@ using TMPro;
 using UnityEngine;
 using YARG.Audio;
 using YARG.Core.Audio;
+using YARG.Core;
 using YARG.Core.Input;
+using YARG.Helpers;
 using YARG.Input;
 using YARG.Localization;
 using YARG.Menu.Navigation;
@@ -45,6 +47,9 @@ namespace YARG.Menu.Calibrator
         private readonly List<double> _calibrationTimes = new();
 
         private YargPlayer _player;
+
+        // Drum pads are often not bound to any menu action, so the kits are listened to directly
+        private readonly List<(ProfileBindings Bindings, GameMode Mode, GameInputProcessed Handler)> _drumKits = new();
 #nullable enable
         private StemMixer? _mixer;
         private double _time;
@@ -65,7 +70,7 @@ namespace YARG.Menu.Calibrator
 
         private void OnDestroy()
         {
-            InputManager.MenuInput -= OnMenuInput;
+            StopListening();
             ClearNavigation();
             _mixer?.Dispose();
         }
@@ -75,27 +80,40 @@ namespace YARG.Menu.Calibrator
             // Only detect button downs
             if (!input.Button) return;
 
-            // Only allow inputs from one player at a time
-            if (_player is null)
-            {
-                _player = player;
-            }
-            else if (_player != player)
-            {
-                return;
-            }
+            // A kit with menu bindings would count every hit twice
+            if (player is not null && PlayerCalibration.HasOwnOffset(player.Profile)) return;
 
+            OnPress(player, input.Time);
+        }
+
+        private void OnPress(YargPlayer player, double time)
+        {
             switch (_state)
             {
                 case State.AudioWaiting:
+                    // Anyone can start; whoever plays along is the one being calibrated
                     _state = State.Audio;
                     UpdateForState();
                     break;
                 case State.Audio:
+                    // Only allow inputs from one player at a time
+                    if (_player is null)
+                    {
+                        _player = player;
+                        if (player is not null)
+                        {
+                            _calibrationTimes.Clear();
+                        }
+                    }
+                    else if (_player != player)
+                    {
+                        return;
+                    }
+
                     _audioCalibrateText.color = Color.green;
                     _audioCalibrateText.text = Localize.Key("Menu.Calibrator.Detected");
 
-                    _calibrationTimes.Add(Time.realtimeSinceStartupAsDouble - _time);
+                    _calibrationTimes.Add(time - _time);
                     break;
             }
         }
@@ -135,8 +153,8 @@ namespace YARG.Menu.Calibrator
 
                     _audioCalibrateText.color = Color.white;
                     _audioCalibrateText.text =
-                        "Press any button on each tick you hear.\n" +
-                        "Press any button when you are ready.";
+                        "Press any button (drums: hit any pad) on each tick you hear.\n" +
+                        "Press any button or hit a pad when you are ready.";
                     SetEmptyNavigation();
                     StartCoroutine(EnableInputAfterDelay());
                     break;
@@ -154,7 +172,8 @@ namespace YARG.Menu.Calibrator
                     _mixer = GlobalAudioHandler.LoadCustomFile(file, SPEED, VOLUME);
                     _mixer.SongEnd += OnAudioEnd;
                     _mixer.Play();
-                    _time = Time.realtimeSinceStartupAsDouble;
+                    // The clock the inputs are stamped with, as during a song
+                    _time = InputManager.CurrentInputTime;
                     StartCoroutine(AudioCalibrateCoroutine());
                     break;
                 case State.AudioDone:
@@ -164,7 +183,7 @@ namespace YARG.Menu.Calibrator
                     _audioCalibrateContainer.SetActive(true);
                     CalculateAudioLatency();
                     SetBackNavigation();
-                    InputManager.MenuInput -= OnMenuInput;
+                    StopListening();
                     break;
             }
         }
@@ -172,7 +191,52 @@ namespace YARG.Menu.Calibrator
         private IEnumerator EnableInputAfterDelay()
         {
             yield return new WaitForSeconds(0.5f);
+            StartListening();
+        }
+
+        private void StartListening()
+        {
+            StopListening();
+
             InputManager.MenuInput += OnMenuInput;
+            PlayerContainer.PlayerAdded += ListenToDrums;
+            foreach (var player in PlayerContainer.Players)
+            {
+                ListenToDrums(player);
+            }
+        }
+
+        private void StopListening()
+        {
+            InputManager.MenuInput -= OnMenuInput;
+            PlayerContainer.PlayerAdded -= ListenToDrums;
+            foreach (var (bindings, mode, handler) in _drumKits)
+            {
+                bindings.UnsubscribeFromGameplayInputs(mode, handler);
+            }
+
+            _drumKits.Clear();
+        }
+
+        private void ListenToDrums(YargPlayer player)
+        {
+            if (player.Bindings is null || !PlayerCalibration.HasOwnOffset(player.Profile))
+            {
+                return;
+            }
+
+            // Pads send how hard they were hit, and 0 when they are let go
+            GameInputProcessed handler = (ref GameInput input) =>
+            {
+                if (input.Axis > 0)
+                {
+                    OnPress(player, input.Time);
+                }
+            };
+
+            var mode = player.Profile.GameMode;
+            player.Bindings.SubscribeToGameplayInputs(mode, handler);
+            _drumKits.Add((player.Bindings, mode, handler));
         }
 
         private void SetConfirmNavigation()
@@ -281,12 +345,15 @@ namespace YARG.Menu.Calibrator
             int calibration = (int)Math.Round(median * 1000);
             if (SettingsManager.Settings.AccountForHardwareLatency.Value)
                 calibration -= GlobalAudioHandler.PlaybackLatency;
-            SettingsManager.Settings.AudioCalibration.Value = calibration;
+            calibration = PlayerCalibration.SetLatency(_player?.Profile, calibration);
+            PlayerContainer.SaveProfiles(false);
 
             // Set text
             _audioCalibrateText.color = Color.green;
             _audioCalibrateText.text =
-                $"Calibration set to {calibration}ms!\n" +
+                (PlayerCalibration.HasOwnOffset(_player?.Profile)
+                    ? $"Drum calibration of {_player.Profile.Name} set to {calibration}ms!\nOther instruments stay as they are.\n"
+                    : $"Calibration set to {calibration}ms!\n") +
                 "Press back to exit.";
         }
 
