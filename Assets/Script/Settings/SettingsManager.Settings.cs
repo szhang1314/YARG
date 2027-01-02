@@ -146,8 +146,9 @@ namespace YARG.Settings
 
             public ToggleSetting ComboScoring { get; } = new(true, ComboScoringCallback);
 
-            // QoL fork: nothing is drawn behind the highway unless these are switched off (stock: all false)
-            public ToggleSetting DisableDefaultBackground  { get; } = new(true);
+            // QoL fork: behind the highway only YARG's own default background is drawn; a song's own background and the
+            // venue folder's are off unless these are switched off (stock: all false)
+            public ToggleSetting DisableDefaultBackground  { get; } = new(false);
             public ToggleSetting DisableGlobalBackgrounds  { get; } = new(true);
             public ToggleSetting DisablePerSongBackgrounds { get; } = new(true);
             public ToggleSetting WaitForSongVideo          { get; } = new(true);
