@@ -5,7 +5,7 @@ using System.Linq;
 // Plain C# (no Unity types) so the rules can be compiled and tested outside the editor: tools/recommended-tests.
 namespace YARG.Song.Recommendations
 {
-    /// <summary>A song that was played to the end (one row of the score history).</summary>
+    /// <summary>A song that was played, and when (see <see cref="PlayedHistory"/>).</summary>
     public readonly struct PlayedSong
     {
         public readonly string   Key;
@@ -15,6 +15,28 @@ namespace YARG.Song.Recommendations
         {
             Key = key;
             Date = date;
+        }
+    }
+
+    /// <summary>
+    /// What counts as played: every score record, and the songs picked before there were any. The picks are from
+    /// the time of the profiles (qol/profiles) and only say that a song was started. So where the score records
+    /// reach, they alone decide: a pick from then either has its record, which counts already, or was left.
+    /// </summary>
+    public static class PlayedHistory
+    {
+        /// <param name="scores">The score records, newest first.</param>
+        /// <param name="picks">The old picks, newest first.</param>
+        /// <returns>Newest first.</returns>
+        public static List<PlayedSong> Join(IReadOnlyList<PlayedSong> scores, IReadOnlyList<PlayedSong> picks)
+        {
+            var history = new List<PlayedSong>(scores);
+            foreach (var pick in picks)
+            {
+                if (scores.Count == 0 || pick.Date < scores[scores.Count - 1].Date) history.Add(pick);
+            }
+
+            return history;
         }
     }
 
@@ -79,7 +101,7 @@ namespace YARG.Song.Recommendations
     public enum RankingState
     {
         Ok,
-        /// <summary>Nothing was ever played to the end.</summary>
+        /// <summary>Nothing was ever played.</summary>
         NoHistory,
         /// <summary>Songs were played, but none of them is in the library now.</summary>
         NoSeeds,
@@ -122,7 +144,7 @@ namespace YARG.Song.Recommendations
     /// </summary>
     /// <remarks>
     /// <code>
-    /// seeds     = the last N different songs played to the end that are in the library (N: a setting, 5),
+    /// seeds     = the last N different songs played that are in the library (N: a setting, 5),
     ///             newest first, weight 1 down to just over 0.5: 1 − 0.5 × i / N
     ///             (N = 5: 1, 0.9, 0.8, 0.7, 0.6), so that every one of the N has a say
     /// base(c)   = Σ_seeds weight(s) × similarity(s, c)                 (similarity.json, top 20 per seed)
@@ -202,7 +224,7 @@ namespace YARG.Song.Recommendations
             return days > 30 ? 1.05 : days > 7 ? 0.95 : 0.85;
         }
 
-        /// <param name="plays">The score history, newest first.</param>
+        /// <param name="plays">What was played (<see cref="PlayedHistory.Join"/>), newest first.</param>
         /// <param name="seedCount">How many of the last songs count (N).</param>
         /// <param name="data">The similarity data, or null when there is none (same artist and genre only).</param>
         /// <param name="allowed">Only songs passing this are listed (the library's filters); null = all.</param>

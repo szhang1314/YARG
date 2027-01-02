@@ -10,7 +10,7 @@
 //
 //   python tools/recommended-tests/export_plays.py <copy of scores.db> plays.json
 //   dotnet run --project tools/recommended-tests -- --plays plays.json --similarity <copy of similarity.json>
-//       [--songs <song folder>] [--seeds 5] [--pages 2]
+//       [--picks <the same export of a copy of profiles.db>] [--songs <song folder>] [--seeds 5] [--pages 2]
 //
 // There the library is every song similarity.json knows. A chart's own genre (the tie "same genre") is read from
 // song.ini where --songs is given and the chart is a folder; the game knows it for every chart.
@@ -132,6 +132,7 @@ internal static class Program
         SongKeyChecks();
         PagingChecks();
         DealChecks();
+        HistoryChecks();
         RankingChecks();
         PracticeChecks();
 
@@ -271,6 +272,32 @@ internal static class Program
 
         Check(same, "200 random rankings: the same songs come out");
         Check(capped, "200 random rankings: 2 per artist in every page that can be filled that way");
+    }
+
+    #endregion
+
+    #region What counts as played
+
+    private static void HistoryChecks()
+    {
+        PlayedSong At(string key, double hours) => new PlayedSong(key, Now.AddHours(-hours));
+        string Keys(IReadOnlyList<PlayedSong> scores, IReadOnlyList<PlayedSong> picks) =>
+            string.Join(" ", PlayedHistory.Join(scores, picks).Select(p => p.Key));
+        var none = new PlayedSong[0];
+
+        var scores = new[] { At("played", 1), At("first", 10) };
+        Check(Keys(scores, new[] { At("old", 20), At("older", 30) }) == "played first old older",
+            "picks from before the first score record count, newest first after the records");
+        Check(Keys(scores, new[] { At("left", 0.5), At("left too", 5) }) == "played first",
+            "a pick since then without a record was started and left");
+
+        var again = PlayedHistory.Join(scores, new[] { At("played", 0.5), At("played", 1.1) });
+        Check(again.Count == 2 && again[0].Date == Now.AddHours(-1),
+            "a pick of a song with a record adds nothing: the song counts once, by the date it was played to the end");
+        Check(Keys(scores, new[] { At("played", 40) }) == "played first played", "an old pick of a song played since");
+        Check(Keys(scores, new[] { At("same moment", 10) }) == "played first", "the time of the first record is covered");
+        Check(Keys(none, new[] { At("a", 1), At("b", 2) }) == "a b", "no score record at all: every pick counts");
+        Check(Keys(scores, none) == "played first" && Keys(none, none) == "", "no picks");
     }
 
     #endregion
@@ -606,11 +633,12 @@ internal static class Program
             };
         }
 
-        var plays = new List<PlayedSong>();
-        foreach (var play in JArray.Parse(File.ReadAllText(options["plays"])))
-        {
-            plays.Add(new PlayedSong(SongKey.Of((string) play["artist"], (string) play["name"]), (DateTime) play["date"]));
-        }
+        List<PlayedSong> Read(string file) => JArray.Parse(File.ReadAllText(file)).Select(play =>
+            new PlayedSong(SongKey.Of((string) play["artist"], (string) play["name"]), (DateTime) play["date"])).ToList();
+
+        var scores = Read(options["plays"]);
+        var picks = options.TryGetValue("picks", out var picksFile) ? Read(picksFile) : new List<PlayedSong>();
+        var plays = PlayedHistory.Join(scores, picks);
 
         int seeds = options.TryGetValue("seeds", out var seedText) ? int.Parse(seedText) : RecommendedRanking.DEFAULT_SEEDS;
         int pages = options.TryGetValue("pages", out var pageText) ? int.Parse(pageText) : 1;
@@ -620,6 +648,12 @@ internal static class Program
 
         Console.WriteLine();
         Console.WriteLine($"Real data: {plays.Count} plays, {library.Songs.Count} library songs ({withGenre} with a genre of their own), N = {seeds}");
+        Console.WriteLine($"{scores.Count} score records, and {plays.Count - scores.Count} of {picks.Count} old picks count: " +
+            $"{plays.Select(p => p.Key).Distinct().Count()} different songs played " +
+            $"(score records alone: {scores.Select(p => p.Key).Distinct().Count()})");
+        var counted = new HashSet<string>(plays.Select(p => p.Key));
+        Console.WriteLine("Picked songs that do not count: " +
+            string.Join(", ", picks.Select(p => p.Key).Distinct().Where(k => !counted.Contains(k))));
         Console.WriteLine($"Plays whose song is in the library: {plays.Count(p => library.Songs.ContainsKey(p.Key))} of {plays.Count}");
         Console.WriteLine("The last songs played (the seeds), newest first:");
         for (int i = 0; i < ranking.Seeds.Count; i++)

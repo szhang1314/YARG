@@ -33,7 +33,8 @@ namespace YARG.Song.Recommendations
     /// <summary>
     /// The library's Recommended sort: songs like the last ones played on this machine, whoever played them.
     /// "Played" is the score history (<c>scores.db</c>, what the History menu lists): every song somebody played
-    /// to the end, so it needs nothing of its own and knows what was played before this sort existed. The rules
+    /// to the end. For the time before the first score record the old picks count too (<see cref="OldPicks"/>,
+    /// <see cref="PlayedHistory"/>). The rules
     /// are <see cref="RecommendedRanking"/> (plain C#, tested outside the editor); this class gives them the
     /// history, the similarity data and the scanned library.
     /// </summary>
@@ -60,11 +61,19 @@ namespace YARG.Song.Recommendations
             var records = ScoreContainer.GetRecentPlays(HISTORY_LIMIT);
             result.HistoryStamp = records.Count == 0 ? "-" : records.Count + ":" + records[0].Id;
 
-            var plays = new List<PlayedSong>(records.Count);
+            var scores = new List<PlayedSong>(records.Count);
             foreach (var record in records)
             {
-                plays.Add(new PlayedSong(KeyOf(record), record.Date));
+                scores.Add(new PlayedSong(KeyOf(record.SongChecksum, record.SongArtist, record.SongName), record.Date));
             }
+
+            var picks = new List<PlayedSong>(OldPicks.All.Count);
+            foreach (var pick in OldPicks.All)
+            {
+                picks.Add(new PlayedSong(KeyOf(pick.SongChecksum, pick.SongArtist, pick.SongName), pick.Date));
+            }
+
+            var plays = PlayedHistory.Join(scores, picks);
 
             var ranking = RecommendedRanking.Rank(plays, SeedCount, data, LibrarySongKeys.Library,
                 song => PickVersion(LibrarySongKeys.SongsFor(song.Key), allowed) != null, DateTime.Now);
@@ -90,16 +99,16 @@ namespace YARG.Song.Recommendations
         /// The key of a played song: that of its chart if the library still has it (the chart itself, else any
         /// chart of the song), else what its recorded artist and title make.
         /// </summary>
-        private static string KeyOf(GameRecord record)
+        private static string KeyOf(byte[] checksum, string artist, string name)
         {
-            if (record.SongChecksum != null &&
-                SongContainer.SongsByHash.TryGetValue(HashWrapper.Create(record.SongChecksum), out var entries) &&
+            if (checksum != null &&
+                SongContainer.SongsByHash.TryGetValue(HashWrapper.Create(checksum), out var entries) &&
                 entries.Count > 0)
             {
                 return LibrarySongKeys.KeyOf(entries[0]);
             }
 
-            return SongKey.Of(record.SongArtist ?? string.Empty, record.SongName ?? string.Empty);
+            return SongKey.Of(artist ?? string.Empty, name ?? string.Empty);
         }
 
         /// <summary>

@@ -1801,7 +1801,7 @@
             },
             "RecommendedFromLastSongs": {
                 "Name": "Recommended: Last Songs Used",
-                "Description": "Sort By > Recommended in the music library lists songs like the last ones played to the end on this computer, whoever played them. This is how many of those last songs count (1 to 20). The newest counts most."
+                "Description": "Sort By > Recommended in the music library lists songs like the last ones played to the end on this computer, whoever played them. Songs picked in the time of the profiles, before scores were kept, count too. This is how many of those last songs count (1 to 20). The newest counts most."
             },
             "RequireAllDifficulties": {
                 "Name": "Require All Difficulties",

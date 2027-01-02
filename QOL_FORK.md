@@ -139,9 +139,11 @@ computer, whoever played them.
 - **Where:** *Sort By > Recommended* in More Options, *Sort* in Filters, or clicks on the sort banner (after Playable).
   Best first, each song with its reason ("Similar to Toxic — shared: pop, electronic").
 - **What counts as played:** the score history, `scores.db`, which the History menu also shows: every song played to
-  the end, with its date. It was there before this sort, so the list works on the first day. Not in it, as the game saves
-  no score for them: songs that were quit, practice, songs slowed down, songs only bots played, and songs with
-  modifiers that make a score invalid.
+  the end, with its date. It was there before this sort, so the list works on the first day. The songs **picked** in the
+  time of the profiles (any profile; read from `profiles.db`) count as well when the pick is older than the first score
+  record. After that the score records decide: a pick without one was started and left. Not in
+  the score history, as the game saves no score for them: songs that were quit, practice, songs slowed down, songs only
+  bots played, and songs with modifiers that make a score invalid.
 - **How many songs it goes by:** *Settings > Songs > Music Library > Recommended: Last Songs Used*, 5 to begin with, 1 to 20.
   The newest weighs 1, each older one a little less, down to just over a half (with 5: 1, 0.9, 0.8, 0.7, 0.6).
   The weights used to be 1, .75, .56, .42, .32; with those the first 30 came from the newest two songs alone.
@@ -161,7 +163,7 @@ computer, whoever played them.
   filters, or the data is still loading. Without `similarity.json` a heading says that only artist and genre are used.
 - **Practice Improvement stays, for everybody together:** choose a song, then the sections. Every real player's practice
   loop is logged, without a name, and attempts logged for a profile before count as well.
-- **`profiles.db` stays on the disk** and nothing in it is deleted. Only its table `PracticeAttempts` is still used.
+- **`profiles.db` stays on the disk** and nothing in it is deleted. Its table `PracticeAttempts` is still used, and `Picks` is read.
 - **Gone:** the Profiles page and its accuracy graph, creating a profile and its questions, Quickplay's Profile overlay
   (All Songs / Recommended / Played / Not Played), *Who's Playing* in Difficulty Select, picks, and the settings
   `LibraryProfileId` and `LibraryProfileView`. **Players** in the main menu now opens the Controls screen directly.
@@ -171,7 +173,7 @@ computer, whoever played them.
   print the list for a real score history.
 
 Files: new `Menu/MusicLibrary/MusicLibraryMenu.Recommended.cs`, `Song/Recommendations/RecommendedRanking.cs`,
-`Song/Recommendations/SimilarityStore.cs` (was in `SimilarityData.cs`), `Practice/` (`PracticeLog.cs`,
+`Song/Recommendations/OldPicks.cs`, `Song/Recommendations/SimilarityStore.cs` (was in `SimilarityData.cs`), `Practice/` (`PracticeLog.cs`,
 `PracticeRules.cs`, `PracticeAttemptRecord.cs`), `Menu/ProfileList/ControlsScreen.cs` (was `PlayersTabs.cs`),
 `tools/recommended-tests/`; moved `Menu/PracticeImprovement/` (was in `Menu/Profiles/`) and
 `Gameplay/PracticeManager.Attempts.cs`; changed `SongRecommender.cs`, `LibrarySongKeys.cs`, `SongContainer.cs`,
