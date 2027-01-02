@@ -59,11 +59,11 @@ namespace YARG.Menu.Downloads
             return rings;
         }
 
-        /// <summary>Fills the rings from <paramref name="chart"/>; returns the parts that have no ring.</summary>
-        public List<ChartPartDifficulty> Show(RemoteChart chart)
+        /// <summary>Fills the rings from <paramref name="parts"/>; returns the parts that have no ring.</summary>
+        public List<ChartPartDifficulty> Show(IReadOnlyList<ChartPartDifficulty> parts)
         {
             var byPart = new Dictionary<string, int>();
-            foreach (var part in chart.Parts)
+            foreach (var part in parts)
             {
                 byPart[part.Part] = part.Difficulty;
             }
@@ -101,7 +101,7 @@ namespace YARG.Menu.Downloads
             Set(8, "realKeys", Instrument.ProKeys, Values("prokeys"));
             Set(9, "band", Instrument.Band, Values("band"));
 
-            return chart.Parts.Where(p => p.Difficulty >= 0 && !used.Contains(p.Part)).ToList();
+            return parts.Where(p => p.Difficulty >= 0 && !used.Contains(p.Part)).ToList();
         }
 
         private void Set(int slot, string icon, Instrument instrument, PartValues values)

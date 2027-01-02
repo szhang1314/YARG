@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Checks which parts Add Songs says a chart has, outside Unity: see Program.cs. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <!-- Unity compiles these files as C# 9 -->
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RootNamespace>PartsTests</RootNamespace>
+    <Game>..\..\Assets\Script</Game>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="core\YargCore.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="Program.cs;Stand-ins.cs" />
+    <Compile Include="$(Game)\Downloads\ChartModels.cs" LinkBase="game" />
+    <Compile Include="$(Game)\Downloads\EncoreProtocol.cs" LinkBase="game" />
+    <Compile Include="$(Game)\Downloads\RhythmVerseProtocol.cs" LinkBase="game" />
+    <Compile Include="$(Game)\Downloads\RhythmVerseLinks.cs" LinkBase="game" />
+    <Compile Include="$(Game)\Downloads\PackSheetParser.cs" LinkBase="game" />
+    <Compile Include="$(Game)\Downloads\ChartPartsCheck.cs" LinkBase="game" />
+    <Compile Include="$(Game)\Downloads\ChartNaming.cs" LinkBase="game" />
+    <Compile Include="$(Game)\Downloads\ChartLibraryIndex.cs" LinkBase="game" />
+    <Compile Include="$(Game)\Downloads\ChartSupplementer.cs" LinkBase="game" />
+    <Compile Include="$(Game)\Downloads\ChartProcesses.cs" LinkBase="game" />
+    <Compile Include="$(Game)\Downloads\ChartArchives.cs" LinkBase="game" />
+    <Compile Include="$(Game)\Menu\Downloads\ChartPartsText.cs" LinkBase="game" />
+  </ItemGroup>
+
+</Project>

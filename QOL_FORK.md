@@ -96,6 +96,40 @@ These QoL changes avoid touching `.unity`/`.prefab` files where possible.
 
 ## Changelog
 
+### qol/add-songs-real-parts (based on qol/add-songs-parts, 2027-01-02)
+
+**Add Songs says which parts a chart has, who says so, and counts them after the download.** An audit of the sources
+(9,784 Encore charts, 157 RhythmVerse files) showed where the listings go wrong. A part is a part from **10 notes** on its
+fullest difficulty, the number the chart generator uses too.
+
+- **The heading above the difficulty rings** says where the parts come from: *counted from the notes* (Encore), *as listed
+  by RhythmVerse, checked after the download*, *in your library* (what the game's own scan found) or *counted in the
+  downloaded file*. Each result row has the main parts in short: `v/g/d/b/k`.
+- **Encore:** a part needs 10 notes, not one. 28 of 9,784 charts lose a main part that is a few stray notes.
+- **RhythmVerse:** parts come from the record of the file only; the record of the song is shared by all its files. The
+  site marks nearly every Clone Hero file as "lyrics only", so their vocals count only when a level is given and guitar,
+  bass and drums are listed too. They show as `v?` and *vocals: probably*.
+- **Packs:** no icons. The sheet's own words where it has some ("Alt Quest [Guitar & Drums]": 26 packs), else that it doesn't say.
+- **After the download** the notes in the file are counted (a folder, a .sng, a Rock Band package with one song) and the
+  panel shows those parts. When parts are missing, a yellow toast says so instead of the green one, and a line under the
+  buttons stays: *Has guitar. Not in it, though listed: bass and keys.* Where vocals or drums are missing and the
+  generator can work on the chart: *No vocals or drums. Supplement can add them.* A supplement run counts again.
+- **Download + Supplement is there for every chart the game can download.** On RhythmVerse, Open in Browser held its
+  place; that button now shows only for charts the game can't download, and after a failed download. Rock Band packages
+  that Onyx didn't turn into a folder lose the Supplement button once downloaded: the generator can't read them.
+- A listing that has the same artist, title and charter as a song of the library shows the library's parts. A song that
+  was supplemented has a new title (`(v/d) (HH:MM MM/DD)`) and isn't recognised after a restart, as before.
+
+Checked outside Unity with `tools/parts-tests` (`dotnet run --project tools/parts-tests`; the head of `Program.cs` says how
+to give it real charts): the rules and texts, and `ChartPartsCheck` against another program's counts of 3,416 real charts:
+the same parts in all of them, the same number of notes in all but 3 (1, 2 and 19 notes apart). About 30 ms per chart. **Not yet seen in
+the running game.**
+
+Files: `Assets/Script/Downloads/ChartPartsCheck.cs` and `Assets/Script/Menu/Downloads/ChartPartsText.cs` (new),
+`ChartModels.cs`, `EncoreProtocol.cs`, `RhythmVerseProtocol.cs`, `PackSheetParser.cs`, `ChartLibraryIndex.cs`,
+`ChartDownloadQueue.cs`, `ChartDownloadMenu.cs`, `ChartQueueSession.cs`, `ChartPacksPanel.cs`,
+`DownloadDifficultyRings.cs`, `en-US.json`, `tools/parts-tests`.
+
 ### qol/recommended-sort (based on qol/add-songs-parts, 2027-01-02)
 
 **Recommended is a sort of the music library, and the people are gone.** There are no profiles of persons any more, no
@@ -347,9 +381,9 @@ notes.mid (every existing track byte-identical), on the chart's own tempo map; t
 song.ini (inside the .sng) gets `supplemented = vocals,drums,...` and the name an `(HH:MM MM/DD)` tag. A `notes.chart`
 cannot hold sung notes, so once vocals were made it becomes a `notes.mid` that plays the same (the generator converts it).
 
-- **Download + Supplement button** in Download Songs' details panel, in the Open in Browser slot (Encore charts never
-  show that button; on a RhythmVerse chart with a web page the browser button keeps the slot and only the setting
-  below supplements it). Once the chart is downloaded this session it reads *Supplement* and runs on the installed
+- **Download + Supplement button** in Download Songs' details panel, in the Open in Browser slot (that button
+  shows only for charts the game can't download, and after a failed download, since qol/add-songs-real-parts). Once the
+  chart is downloaded this session it reads *Supplement* and runs on the installed
   file without downloading again. It opens a popup with two optional fields: a **YouTube URL** (better audio for
   the generator; it is lined up with the chart audio by cross-correlation first and only used when it matches) and
   **lyrics** (plain text or LRC, multi-line; empty = the chart's own timed lyrics, else the generator's online lookup). Popup keys: Green = Start,
@@ -419,7 +453,8 @@ lookup), `SupplementPopup.cs` (the popup, in the game's own dialog frame: `QolKi
 which can name parts without a note ("Floral and Fading" by aRandumDude: guitar only, listed with bass, drums and keys).
 Encore also scans the notes (`notesData`), and that now decides; a part without a stated difficulty shows 0. In a sample of
 167 charts (2027-01-01) 8 claimed parts they lack and 4 had vocals they didn't list; four downloaded files matched the
-scan. RhythmVerse charts still show what the uploader entered. File: `Assets/Script/Downloads/EncoreProtocol.cs`.
+scan. RhythmVerse charts show what is listed for the file until they are downloaded, then what was counted in it: see
+qol/add-songs-real-parts. File: `Assets/Script/Downloads/EncoreProtocol.cs`.
 
 ### qol/download-formats (based on qol/all)
 

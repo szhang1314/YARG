@@ -427,6 +427,11 @@ namespace YARG.Menu.Downloads
 
             string section = row.Section.Name.Length > 0 ? row.Section.Name : Localize.Key(KEY + "General");
             sb.Append(Localize.KeyFormat(KEY + "Section", Plain(section))).Append('\n');
+            // Nothing can be counted before the download, and the sheet names no instruments: its words, no icons
+            sb.Append(pack.PartsNote is { } note
+                ? Localize.KeyFormat(KEY + "PartsNote", Plain(note))
+                : Localize.Key(KEY + "PartsUnknown")).Append('\n');
+            sb.Append("<alpha=#99>").Append(Localize.Key(KEY + "PartsHint")).Append("<alpha=#FF>\n");
             sb.Append(Localize.KeyFormat(KEY + "SheetTab", Plain(row.Section.Tab))).Append('\n');
             sb.Append(Localize.KeyFormat(KEY + "Link", Plain(DescribeLink(pack.Url)))).Append('\n');
             sb.Append("<size=85%><alpha=#99>").Append(Plain(pack.Url));

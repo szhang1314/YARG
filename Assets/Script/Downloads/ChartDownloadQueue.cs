@@ -30,7 +30,33 @@ namespace YARG.Downloads
         public string ExpectedPath { get; }
 
         /// <summary>The installed file or folder once Done (it can differ from the expected one).</summary>
-        public string FinalPath { get; internal set; }
+        public string FinalPath
+        {
+            get => _finalPath;
+            internal set
+            {
+                _finalPath = value;
+                _canSupplement = null;
+            }
+        }
+
+        private string _finalPath;
+        private bool? _canSupplement;
+
+        /// <summary>The installed chart is one the chart generator can add parts to (looked up once per path).</summary>
+        public bool CanSupplement => IsPlayable && (_canSupplement ??= ChartSupplementer.FindChart(FinalPath) != null);
+
+        /// <summary>
+        /// The notes counted in the installed chart, per part (see <see cref="ChartPartsCheck"/>); null until it is
+        /// installed, and when they can't be told.
+        /// </summary>
+        public IReadOnlyDictionary<string, int> Found { get; internal set; }
+
+        /// <summary>The main parts that were listed and that the installed chart doesn't have.</summary>
+        public IReadOnlyList<string> NotThere => ChartPartsCheck.NotThere(Chart.Parts, Found);
+
+        /// <summary>The main parts that the installed chart has without being listed.</summary>
+        public IReadOnlyList<string> NotListed => ChartPartsCheck.NotListed(Chart.Parts, Found);
 
         /// <summary>What the downloaded file turned out to be, once Done.</summary>
         public ChartFileKind Kind { get; internal set; }
@@ -317,6 +343,12 @@ namespace YARG.Downloads
                 }
 
                 await ConvertEncrypted(job, cts.Token);
+
+                // What the chart really has; the listing may have said something else
+                if (!job.NeedsManualExtraction && job.EncryptedCons.Count == 0)
+                {
+                    job.Found = await UniTask.RunOnThreadPool(() => ChartPartsCheck.Count(job.FinalPath));
+                }
                 job.State = ChartDownloadState.Done;
             }
             catch (OperationCanceledException)
@@ -363,6 +395,16 @@ namespace YARG.Downloads
             if (job.Removed && job.State != ChartDownloadState.Done) _jobs.Remove(job);
             JobChanged?.Invoke(job);
             if (!stopped) Finished?.Invoke(job);
+        }
+
+        /// <summary>Counts the parts of an installed chart again, after something changed it.</summary>
+        public static async UniTaskVoid Recount(ChartDownloadJob job)
+        {
+            var found = await UniTask.RunOnThreadPool(() => ChartPartsCheck.Count(job.FinalPath));
+            if (found == null) return;
+
+            job.Found = found;
+            JobChanged?.Invoke(job);
         }
 
         private static string TempPath(ChartDownloadJob job) => job.ExpectedPath + ".part";

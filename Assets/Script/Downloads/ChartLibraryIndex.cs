@@ -23,28 +23,33 @@ namespace YARG.Downloads
     /// </remarks>
     public sealed class ChartLibraryIndex
     {
-        // song key -> set of charter keys
-        private readonly Dictionary<string, HashSet<string>> _songs = new();
+        // song key -> charter key -> the song (null for a chart the library hasn't scanned yet)
+        private readonly Dictionary<string, Dictionary<string, SongEntry>> _songs = new();
 
         public static ChartLibraryIndex FromSongs(IEnumerable<SongEntry> songs)
         {
             var index = new ChartLibraryIndex();
             foreach (var song in songs)
             {
-                index.Add(song.Artist.Original, song.Name.Original, song.Charter.Original);
+                index.Add(song.Artist.Original, song.Name.Original, song.Charter.Original, song);
             }
             return index;
         }
 
-        public void Add(string artist, string name, string charter)
+        public void Add(string artist, string name, string charter, SongEntry song = null)
         {
             string key = ChartNaming.SongKey(artist, name);
             if (!_songs.TryGetValue(key, out var charters))
             {
-                charters = new HashSet<string>();
+                charters = new Dictionary<string, SongEntry>();
                 _songs.Add(key, charters);
             }
-            charters.Add(ChartNaming.MatchKey(charter));
+
+            string charterKey = ChartNaming.MatchKey(charter);
+            if (!charters.TryGetValue(charterKey, out var known) || known == null)
+            {
+                charters[charterKey] = song;
+            }
         }
 
         public void Add(RemoteChart chart) => Add(chart.Artist, chart.Name, chart.Charter);
@@ -56,9 +61,18 @@ namespace YARG.Downloads
                 return LibraryMatch.None;
             }
 
-            return charters.Contains(ChartNaming.MatchKey(chart.Charter))
+            return charters.ContainsKey(ChartNaming.MatchKey(chart.Charter))
                 ? LibraryMatch.SameChart
                 : LibraryMatch.SameSong;
+        }
+
+        /// <summary>The library's song for <see cref="LibraryMatch.SameChart"/>, or null (also while it isn't scanned).</summary>
+        public SongEntry FindSong(RemoteChart chart)
+        {
+            return _songs.TryGetValue(ChartNaming.SongKey(chart.Artist, chart.Name), out var charters) &&
+                charters.TryGetValue(ChartNaming.MatchKey(chart.Charter), out var song)
+                    ? song
+                    : null;
         }
     }
 }
