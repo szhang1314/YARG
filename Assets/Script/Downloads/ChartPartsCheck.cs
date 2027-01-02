@@ -87,8 +87,8 @@ namespace YARG.Downloads
                     string file = Path.Combine(folder, name);
                     if (!File.Exists(file)) continue;
 
-                    using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
-                    return Parse(stream, name);
+                    using var data = FixedArray.LoadFile(file);
+                    return Parse(data, name);
                 }
                 return null;
             }
@@ -106,13 +106,16 @@ namespace YARG.Downloads
             {
                 if (!sng.TryGetListing(name, out var listing)) continue;
 
-                using var stream = sng.CreateStream(name, in listing);
-                return Parse(stream, name);
+                using var data = sng.LoadAllBytes(in listing);
+                return Parse(data, name);
             }
             return null;
         }
 
-        /// <summary>A Rock Band package with one song (one .mid).</summary>
+        /// <summary>
+        /// A Rock Band package with one song: one .mid, or one that has the name of its folder, as the game plays it
+        /// ("songs/x/x.mid"; some packages keep a spare "x2x.mid" beside it).
+        /// </summary>
         private static SongChart LoadPackage(string path)
         {
             List<CONFileListing> listings;
@@ -123,15 +126,21 @@ namespace YARG.Downloads
 
             var midis = listings?.FindAll(listing => !listing.IsDirectory() &&
                 listing.Name.EndsWith(".mid", StringComparison.OrdinalIgnoreCase));
+            if (midis is { Count: > 1 })
+            {
+                midis = midis.FindAll(midi => Path.GetFileNameWithoutExtension(midi.Name) ==
+                    Path.GetFileName(Path.GetDirectoryName(midi.Name)));
+            }
             if (midis is not { Count: 1 }) return null;
 
-            using var stream = CONFileStream.CreateStream(path, midis[0]);
-            return Parse(stream, midis[0].Name);
+            using var data = CONFileStream.LoadFile(path, midis[0]);
+            return Parse(data, midis[0].Name);
         }
 
         /// <summary>As the game loads a chart. The song.ini settings are left out: none changes how many notes there are.</summary>
-        private static SongChart Parse(Stream stream, string name)
+        private static SongChart Parse(FixedArray<byte> data, string name)
         {
+            using var stream = data.ToReferenceStream();
             var settings = ParseSettings.Default;
             if (name.EndsWith(".chart", StringComparison.OrdinalIgnoreCase))
             {
@@ -165,9 +174,10 @@ namespace YARG.Downloads
             Set("probass", Notes(chart.ProBass_17Fret), Notes(chart.ProBass_22Fret));
             Set("prokeys", Notes(chart.ProKeys));
             Set("guitarghl", Notes(chart.SixFretGuitar));
-            Set("guitar_coop_ghl", Notes(chart.SixFretCoop));
-            Set("rhythm_ghl", Notes(chart.SixFretRhythm));
-            Set("bassghl", Notes(chart.SixFretBass));
+            // YARG.Core loads these three into each other's place (MoonSongLoader.YargInstrumentToMoonInstrument)
+            Set("guitar_coop_ghl", Notes(chart.SixFretRhythm));
+            Set("rhythm_ghl", Notes(chart.SixFretBass));
+            Set("bassghl", Notes(chart.SixFretCoop));
             Set("vocals", Sung(chart.Vocals), Sung(chart.Harmony));
             return found;
         }
@@ -193,7 +203,8 @@ namespace YARG.Downloads
                 {
                     foreach (var note in phrase.PhraseParentNote.ChildNotes)
                     {
-                        if (!note.IsPercussion) sung++;
+                        // A slide is a note too, kept under the one it starts from
+                        if (!note.IsPercussion) sung += 1 + note.ChildNotes.Count;
                     }
                 }
                 most = Math.Max(most, sung);
