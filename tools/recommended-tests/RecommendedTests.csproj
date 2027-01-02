@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The fork's plain C# rules, compiled and checked outside Unity: dotnet run (see Program.cs). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <!-- Unity compiles these files as C# 9 -->
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RootNamespace>RecommendedTests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="..\..\Assets\Script\Song\Recommendations\SongKey.cs" Link="game\SongKey.cs" />
+    <Compile Include="..\..\Assets\Script\Song\Recommendations\SimilarityData.cs" Link="game\SimilarityData.cs" />
+    <Compile Include="..\..\Assets\Script\Song\Recommendations\RecommendedRanking.cs" Link="game\RecommendedRanking.cs" />
+    <Compile Include="..\..\Assets\Script\Practice\PracticeRules.cs" Link="game\PracticeRules.cs" />
+  </ItemGroup>
+
+</Project>

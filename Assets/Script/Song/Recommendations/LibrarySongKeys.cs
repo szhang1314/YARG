@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using YARG.Core.Logging;
 using YARG.Core.Song;
+using YARG.Localization;
 using YARG.Settings;
 
 namespace YARG.Song.Recommendations
@@ -15,6 +16,10 @@ namespace YARG.Song.Recommendations
     /// Each song is keyed with <see cref="SongKey.Of"/> on its artist and name. If the data doesn't know that key,
     /// the chart's path (relative to a song folder or the data's library root) is tried instead; for a CON file
     /// holding several songs, the one whose title key matches is used.
+    /// <para>
+    /// <see cref="Library"/> is the same library as the ranking sees it (<see cref="RecommendedRanking"/>): one
+    /// entry per key, with the artist and genre the "same artist" and "same genre" ties go by.
+    /// </para>
     /// </remarks>
     public static class LibrarySongKeys
     {
@@ -24,6 +29,24 @@ namespace YARG.Song.Recommendations
 
         private static readonly Dictionary<SongEntry, string>       _keyOf       = new();
         private static readonly Dictionary<string, List<SongEntry>> _songsByKey  = new(StringComparer.Ordinal);
+
+        private static readonly Dictionary<string, LibrarySong>       _infoByKey = new(StringComparer.Ordinal);
+        private static readonly Dictionary<string, List<LibrarySong>> _byArtist  = new(StringComparer.Ordinal);
+        private static readonly Dictionary<string, List<LibrarySong>> _byGenre   = new(StringComparer.Ordinal);
+
+        private sealed class SongLibrary : ISongLibrary
+        {
+            public bool TryGet(string key, out LibrarySong song) => _infoByKey.TryGetValue(key, out song);
+
+            public IEnumerable<LibrarySong> ByArtist(string artist) =>
+                _byArtist.TryGetValue(artist, out var songs) ? songs : Array.Empty<LibrarySong>();
+
+            public IEnumerable<LibrarySong> ByGenre(string genre) =>
+                _byGenre.TryGetValue(genre, out var songs) ? songs : Array.Empty<LibrarySong>();
+        }
+
+        /// <summary>The library for the ranking. Valid after <see cref="EnsureBuilt"/>.</summary>
+        public static readonly ISongLibrary Library = new SongLibrary();
 
         public static int MatchedCount { get; private set; }
         public static int SongCount    { get; private set; }
@@ -41,9 +64,16 @@ namespace YARG.Song.Recommendations
             _built = true;
             _keyOf.Clear();
             _songsByKey.Clear();
+            _infoByKey.Clear();
+            _byArtist.Clear();
+            _byGenre.Clear();
             MatchedCount = 0;
             SongCount = songs?.Length ?? 0;
             if (songs == null) return;
+
+            // The genre normaliser's two names for "no genre known" tie nothing together
+            string unknownGenre = Localize.Key("Menu.MusicLibrary.Genre.UnknownGenre");
+            string otherGenre = Localize.Key("Menu.MusicLibrary.Genre.Other");
 
             var roots = GetRoots(data);
             foreach (var song in songs)
@@ -61,6 +91,20 @@ namespace YARG.Song.Recommendations
                 if (!_songsByKey.TryGetValue(key, out var list))
                 {
                     _songsByKey.Add(key, list = new List<SongEntry>(1));
+
+                    string genre = song.Genre.Original;
+                    bool hasGenre = genre.Length > 0 && genre != unknownGenre && genre != otherGenre;
+                    var info = new LibrarySong
+                    {
+                        Key = key,
+                        Artist = SongKey.KeyText(song.Artist.Original),
+                        Genre = hasGenre ? SongKey.KeyText(genre) : string.Empty,
+                        Name = SongKey.StripTimestampTag(song.Name.Original),
+                        GenreName = genre,
+                    };
+                    _infoByKey.Add(key, info);
+                    AddTo(_byArtist, info.Artist, info);
+                    AddTo(_byGenre, info.Genre, info);
                 }
                 list.Add(song);
             }
@@ -81,6 +125,17 @@ namespace YARG.Song.Recommendations
         public static IReadOnlyList<SongEntry> SongsFor(string key)
         {
             return _songsByKey.TryGetValue(key, out var list) ? list : Array.Empty<SongEntry>();
+        }
+
+        private static void AddTo(Dictionary<string, List<LibrarySong>> index, string key, LibrarySong song)
+        {
+            if (string.IsNullOrEmpty(key)) return;
+
+            if (!index.TryGetValue(key, out var songs))
+            {
+                index.Add(key, songs = new List<LibrarySong>());
+            }
+            songs.Add(song);
         }
 
         private static List<string> GetRoots(SimilarityData data)

@@ -3,13 +3,14 @@ using System.Collections.Generic;
 using System.Linq;
 using YARG.Core.Logging;
 using YARG.Assets.Script.Helpers;
-using YARG.Profiles;
+using YARG.Practice;
 using YARG.Song.Recommendations;
 
 namespace YARG.Gameplay
 {
-    // QoL profiles: one practice attempt per player with a profile, each time a loop completes or restarts,
-    // the section changes, or the run ends (read by the Improvement menu).
+    // QoL practice log: one practice attempt per player, each time a loop completes or restarts, the section
+    // changes, or the run ends (read by Practice Improvement). Nobody is asked who is playing: every real
+    // player's loop is logged.
     public partial class PracticeManager
     {
         /// <param name="completed">True when the loop reached its end.</param>
@@ -36,22 +37,18 @@ namespace YARG.Gameplay
                 foreach (var player in GameManager.Players)
                 {
                     var connection = player.Player.Profile;
-                    var outcome = new PlayerOutcome
-                    {
-                        ConnectionId = connection.Id,
-                        ProfileId = ProfileStore.GetConnectionProfile(connection.Id),
-                        IsBot = connection.IsBot,
-                        IsReplay = player.Player.IsReplay,
-                        SittingOut = player.Player.SittingOut,
-                        NotesHit = player.BaseStats.NotesHit,
-                        NotesMissed = player.BaseStats.NotesMissed,
-                    };
+                    int notesHit = player.BaseStats.NotesHit;
+                    int notesMissed = player.BaseStats.NotesMissed;
 
-                    if (!AttributionRules.ShouldLogPracticeAttempt(outcome, completed)) continue;
+                    if (!PracticeRules.ShouldLogAttempt(connection.IsBot, player.Player.IsReplay,
+                        player.Player.SittingOut, notesHit, notesMissed, completed))
+                    {
+                        continue;
+                    }
 
                     rows.Add(new PracticeAttemptRecord
                     {
-                        ProfileId = outcome.ProfileId.Value,
+                        ProfileId = Guid.Empty,
                         Date = now,
                         SongChecksum = song.Hash.HashBytes,
                         SongKey = LibrarySongKeys.KeyOf(song),
@@ -64,17 +61,17 @@ namespace YARG.Gameplay
                         Speed = GameManager.SongSpeed,
                         Instrument = connection.CurrentInstrument,
                         Difficulty = connection.CurrentDifficulty,
-                        NotesHit = outcome.NotesHit,
-                        NotesMissed = outcome.NotesMissed,
+                        NotesHit = notesHit,
+                        NotesMissed = notesMissed,
                         Completed = completed,
                     });
                 }
 
-                ProfileStore.RecordPracticeAttempts(rows);
+                PracticeLog.Record(rows);
             }
             catch (Exception e)
             {
-                YargLogger.LogException(e, "Profiles: could not log the practice attempt.");
+                YargLogger.LogException(e, "Practice log: could not log the practice attempt.");
             }
         }
     }

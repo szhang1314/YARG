@@ -142,8 +142,8 @@ namespace YARG.Menu.QolKit
             }
             else
             {
-                entries.Add(new(MenuAction.Left, "Menu.Profiles.Change", () => Guard(() => AdjustSelected(-1))));
-                entries.Add(new(MenuAction.Right, "Menu.Profiles.Change", () => Guard(() => AdjustSelected(1))));
+                entries.Add(new(MenuAction.Left, "Menu.QolKit.Change", () => Guard(() => AdjustSelected(-1))));
+                entries.Add(new(MenuAction.Right, "Menu.QolKit.Change", () => Guard(() => AdjustSelected(1))));
             }
 
             AddEntries(entries);

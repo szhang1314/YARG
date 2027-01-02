@@ -96,6 +96,55 @@ These QoL changes avoid touching `.unity`/`.prefab` files where possible.
 
 ## Changelog
 
+### qol/recommended-sort (based on qol/add-songs-parts, 2027-01-02)
+
+**Recommended is a sort of the music library, and the people are gone.** There are no profiles of persons any more, no
+"who is playing", nothing to choose before a song is recommended: the list goes by the last songs played on this
+computer, whoever played them.
+
+- **Where:** *Sort By > Recommended* in More Options, *Sort* in Filters, or clicks on the sort banner (after Playable).
+  Best first, each song with its reason ("Similar to Toxic — shared: pop, electronic").
+- **What counts as played:** the score history, `scores.db`, which the History menu also shows: every song played to
+  the end, with its date. It was there before this sort, so the list works on the first day. Not in it, as the game saves
+  no score for them: songs that were quit, practice, songs slowed down, songs only bots played, and songs with
+  modifiers that make a score invalid.
+- **How many songs it goes by:** *Settings > Songs > Music Library > Recommended: Last Songs Used*, 5 to begin with, 1 to 20.
+  The newest weighs 1, each older one a little less, down to just over a half (with 5: 1, 0.9, 0.8, 0.7, 0.6).
+  The weights used to be 1, .75, .56, .42, .32; with those the first 30 came from the newest two songs alone.
+- **The ranking** (`RecommendedRanking.cs`): similarity from `similarity.json` times that weight, added up; a song never
+  played ×1.15, played over 30 days ago ×1.05, over 7 days ×0.95, else ×0.85; ×1.10 for a never played song that shares
+  a genre. The last 15 plays are left out. After what the data calls similar come songs of the same artist or genre, so
+  the list is long enough to go on.
+- **30 songs, and 30 more:** a red **SHOW MORE** button stands beside "SHOWING RECOMMENDED". With a controller press
+  **Select** (Backspace on a keyboard, shown in the help bar), or go to the last row, **SHOW 30 MORE**, and press Green.
+  The Red fret stays Back. When the ranking has run out, button and row are gone. It starts at 30 again when the sort
+  is chosen or left, when a song was played, and when the game starts.
+- **At most 2 songs per artist in every 30.** Songs held back lead the next 30, so none is lost; a page that cannot be
+  filled otherwise takes them anyway. Showing more never changes what was already shown.
+- **Filters** apply first: it recommends among the songs that pass. A **search** lists every match, as in the other
+  sorts; the recommendations are back when it is cleared.
+- **With nothing to show it says why:** nothing played yet, the last songs are not in the library, no song passes the
+  filters, or the data is still loading. Without `similarity.json` a heading says that only artist and genre are used.
+- **Practice Improvement stays, for everybody together:** choose a song, then the sections. Every real player's practice
+  loop is logged, without a name, and attempts logged for a profile before count as well.
+- **`profiles.db` stays on the disk** and nothing in it is deleted. Only its table `PracticeAttempts` is still used.
+- **Gone:** the Profiles page and its accuracy graph, creating a profile and its questions, Quickplay's Profile overlay
+  (All Songs / Recommended / Played / Not Played), *Who's Playing* in Difficulty Select, picks, and the settings
+  `LibraryProfileId` and `LibraryProfileView`. **Players** in the main menu now opens the Controls screen directly.
+- **Going back to an older build:** choose another sort first. Older builds do not know this one (number 1000 in
+  `settings.json`) and their library can fail to open with it.
+- **Tests:** `dotnet run --project tools/recommended-tests` checks the rules outside Unity; `Program.cs` says how to
+  print the list for a real score history.
+
+Files: new `Menu/MusicLibrary/MusicLibraryMenu.Recommended.cs`, `Song/Recommendations/RecommendedRanking.cs`,
+`Song/Recommendations/SimilarityStore.cs` (was in `SimilarityData.cs`), `Practice/` (`PracticeLog.cs`,
+`PracticeRules.cs`, `PracticeAttemptRecord.cs`), `Menu/ProfileList/ControlsScreen.cs` (was `PlayersTabs.cs`),
+`tools/recommended-tests/`; moved `Menu/PracticeImprovement/` (was in `Menu/Profiles/`) and
+`Gameplay/PracticeManager.Attempts.cs`; changed `SongRecommender.cs`, `LibrarySongKeys.cs`, `SongContainer.cs`,
+`Scores/ScoreContainer.cs`, `Scores/ScoreDatabase.cs`, `MusicLibraryMenu*.cs`, `PopupMenu.cs`, `Menu/Filters/`,
+`DifficultySelectMenu.cs`, `MainMenu.cs`, `MenuManager.cs`, settings, `en-US.json`. No prefab or scene was changed;
+none pointed at a script that was moved or removed.
+
 ### qol/play-fixes (based on qol/add-songs-parts, 2027-01-01)
 
 Fixes for playing. Each one first looks at what the game can already do.
@@ -428,6 +477,8 @@ list, rows, sidebar, buttons, fonts, menu palette) through a small kit, and the 
 
 #### Menu map
 
+Since qol/recommended-sort **Players** has no tabs: it opens Controls directly, and Improvement begins with the song.
+
 | Main menu | Opens | Notes |
 |---|---|---|
 | Quickplay | stock music library | unchanged |
@@ -496,7 +547,10 @@ bars keep their own drawing.
 - Removed: `Downloads/DownloadMenuUi.cs` (`DownloadNavItem` became `QolKit/QolNavItem`).
 - No prefab or scene edits.
 
-### qol/profiles (based on qol/all)
+### qol/profiles (based on qol/all) — superseded by qol/recommended-sort
+
+The profiles of persons are gone since qol/recommended-sort; of what follows, only the relabelled strings and Practice
+Improvement (now for everybody together) remain.
 
 **Profiles are people; instrument connections are controllers.** What stock YARG calls a *profile* (binding,
 instrument, settings) is an **Instrument Connection** in this fork (relabelled strings below). A **Profile** is a
@@ -800,6 +854,9 @@ Files:
   folder-backed dropdowns), `SettingsManager.cs`, `SettingsManager.Settings.cs`, `en-US.json`.
 
 ### qol/recommendations (based on qol/all)
+
+Since qol/recommended-sort the recommendations are a sort of the library and go by the last songs played; that section
+has the current rules. The similarity data and the matching of songs below are unchanged.
 
 **Song recommendations from a similarity dataset.** Since qol/profiles the recommendations belong to a *profile*
 (a person) and come from its Quickplay picks and onboarding answers only; they are shown by Quickplay's Profile

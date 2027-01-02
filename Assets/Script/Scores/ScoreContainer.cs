@@ -214,6 +214,21 @@ namespace YARG.Scores
             return null;
         }
 
+        /// <summary>QoL (the library's Recommended sort): the songs played last, newest first.</summary>
+        public static List<GameRecord> GetRecentPlays(int limit)
+        {
+            try
+            {
+                return _db.QueryRecentPlays(limit);
+            }
+            catch (Exception e)
+            {
+                YargLogger.LogException(e, "Failed to load the recent plays from database.");
+            }
+
+            return new List<GameRecord>();
+        }
+
         public static List<PlayerScoreRecord> GetAllPlayerScoreRecords()
         {
             try

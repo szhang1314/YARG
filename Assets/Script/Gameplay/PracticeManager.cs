@@ -159,7 +159,7 @@ namespace YARG.Gameplay
 
         public void SetPracticeSection(uint tickStart, uint tickEnd, double timeStart, double timeEnd)
         {
-            // QoL profiles: switching sections ends the loop in progress
+            // QoL practice log: switching sections ends the loop in progress
             LogAttempts(completed: false);
             ApplyPracticeSection(tickStart, tickEnd, timeStart, timeEnd);
         }
@@ -242,7 +242,7 @@ namespace YARG.Gameplay
 
         public void ResetPractice()
         {
-            // QoL profiles: a loop that reached its end, or a restart
+            // QoL practice log: a loop that reached its end, or a restart
             LogAttempts(completed: GameManager.SongTime >= TimeEnd);
 
             _practiceHud.ResetPractice();
