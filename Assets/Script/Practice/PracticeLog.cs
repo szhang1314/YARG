@@ -11,7 +11,8 @@ namespace YARG.Practice
     /// The practice log (QoL): every practice loop of every player, read by Practice Improvement. It is the
     /// table <c>PracticeAttempts</c> of <c>&lt;persistent data&gt;/profiles.db</c>, the file of the profiles this
     /// fork once had (qol/profiles). That file stays as it is: its other tables (Profiles, Seeds, Picks,
-    /// Performances, ConnectionProfiles, Meta) are no longer read or written, and nothing in it is deleted.
+    /// Performances, ConnectionProfiles, Meta) are no longer written, and nothing in it is deleted. Only Picks is
+    /// still read, by the library's Recommended sort (<see cref="YARG.Song.Recommendations.OldPicks"/>).
     /// Attempts are logged without a person, and the ones logged for a profile before count like the others.
     /// Separate from <c>scores.db</c>. Main thread only.
     /// </summary>
