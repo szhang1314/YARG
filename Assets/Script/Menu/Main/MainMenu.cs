@@ -48,7 +48,7 @@ namespace YARG.Menu.Main
             }
 
             // Stock menu layout and sizes. The stock Practice and Profiles buttons call Practice()/Profiles()
-            // below, which open the Practice hub and the Players screen; Add Songs is in Quickplay's More Options.
+            // below, which open the Practice hub and the Controls screen; Add Songs is in Quickplay's More Options.
             ReplaceCreditsWithRemotePlay();
             ApplyEntryOrder();
         }
@@ -174,10 +174,10 @@ namespace YARG.Menu.Main
             RemotePlayDialog.Open();
         }
 
-        /// <summary>QoL: the Players screen (Profiles | Controls tabs; Controls is the stock profile list).</summary>
+        /// <summary>QoL: Players, which is the Controls screen (the stock profile list under the kit header).</summary>
         public void Profiles()
         {
-            YARG.Menu.Profiles.PlayersTabs.Open();
+            YARG.Menu.ProfileList.ControlsScreen.Open();
         }
 
         public void Replays()

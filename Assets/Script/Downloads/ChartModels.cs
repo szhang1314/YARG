@@ -53,6 +53,15 @@ namespace YARG.Downloads
         SevenZip,
     }
 
+    /// <summary>Where a listing's <see cref="RemoteChart.Parts"/> come from.</summary>
+    public enum ChartPartsOrigin
+    {
+        /// <summary>The source counted the notes.</summary>
+        Counted,
+        /// <summary>Somebody typed them in.</summary>
+        Listed,
+    }
+
     public sealed class ChartSearchQuery
     {
         /// <summary>Free text. Empty means "newest charts".</summary>
@@ -159,6 +168,11 @@ namespace YARG.Downloads
 
         /// <summary>Every part the chart has (difficulty 0 or more), in display order.</summary>
         public IReadOnlyList<ChartPartDifficulty> Parts = Array.Empty<ChartPartDifficulty>();
+
+        public ChartPartsOrigin PartsOrigin = ChartPartsOrigin.Listed;
+
+        /// <summary>The vocals in <see cref="Parts"/> are likely, not stated (see RhythmVerseProtocol).</summary>
+        public bool VocalsLikely;
 
         public bool HasVideoBackground;
     }

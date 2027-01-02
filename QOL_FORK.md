@@ -96,6 +96,224 @@ These QoL changes avoid touching `.unity`/`.prefab` files where possible.
 
 ## Changelog
 
+### qol/add-songs-real-parts (based on qol/add-songs-parts, 2027-01-02)
+
+**Add Songs says which parts a chart has, who says so, and counts them after the download.** An audit of the sources
+(9,784 Encore charts, 157 RhythmVerse files) showed where the listings go wrong. A part is a part from **10 notes** on its
+fullest difficulty, the number the chart generator uses too.
+
+- **The heading above the difficulty rings** says where the parts come from: *counted from the notes* (Encore), *as listed
+  by RhythmVerse, checked after the download*, *in your library* (what the game's own scan found) or *counted in the
+  downloaded file*. Each result row has the main parts in short: `v/g/d/b/k`.
+- **Encore:** a part needs 10 notes, not one. 28 of 9,784 charts lose a main part that is a few stray notes.
+- **RhythmVerse:** parts come from the record of the file only; the record of the song is shared by all its files. The
+  site marks nearly every Clone Hero file as "lyrics only", so their vocals count only when a level is given and guitar,
+  bass and drums are listed too. They show as `v?` and *vocals: probably*.
+- **Packs:** no icons. The sheet's own words where it has some ("Alt Quest [Guitar & Drums]": 26 packs), else that it doesn't say.
+- **After the download** the notes in the file are counted (a folder, a .sng, a Rock Band package with one song) and the
+  panel shows those parts. When parts are missing, a yellow toast says so instead of the green one, and a line under the
+  buttons stays: *Has guitar. Not in it, though listed: bass and keys.* Where vocals or drums are missing and the
+  generator can work on the chart: *No vocals or drums. Supplement can add them.* A supplement run counts again.
+- **Download + Supplement is there for every chart the game can download.** On RhythmVerse, Open in Browser held its
+  place; that button now shows only for charts the game can't download, and after a failed download. Rock Band packages
+  that Onyx didn't turn into a folder lose the Supplement button once downloaded: the generator can't read them.
+- A listing that has the same artist, title and charter as a song of the library shows the library's parts. A song that
+  was supplemented has a new title (`(v/d) (HH:MM MM/DD)`) and isn't recognised after a restart, as before.
+
+Checked outside Unity with `tools/parts-tests` (`dotnet run --project tools/parts-tests`; the head of `Program.cs` says how
+to give it real charts): the rules and texts, and `ChartPartsCheck` against another program's counts of 3,416 real charts:
+the same parts in all of them, the same number of notes in all but 3 (1, 2 and 19 notes apart). About 30 ms per chart. **Not yet seen in
+the running game.**
+
+Files: `Assets/Script/Downloads/ChartPartsCheck.cs` and `Assets/Script/Menu/Downloads/ChartPartsText.cs` (new),
+`ChartModels.cs`, `EncoreProtocol.cs`, `RhythmVerseProtocol.cs`, `PackSheetParser.cs`, `ChartLibraryIndex.cs`,
+`ChartDownloadQueue.cs`, `ChartDownloadMenu.cs`, `ChartQueueSession.cs`, `ChartPacksPanel.cs`,
+`DownloadDifficultyRings.cs`, `en-US.json`, `tools/parts-tests`.
+
+### qol/recommended-sort (based on qol/add-songs-parts, 2027-01-02)
+
+**Recommended is a sort of the music library, and the people are gone.** There are no profiles of persons any more, no
+"who is playing", nothing to choose before a song is recommended: the list goes by the last songs played on this
+computer, whoever played them.
+
+- **Where:** *Sort By > Recommended* in More Options, *Sort* in Filters, or clicks on the sort banner (after Playable).
+  Best first, each song with its reason ("Similar to Toxic — shared: pop, electronic").
+- **What counts as played:** the score history, `scores.db`, which the History menu also shows: every song played to
+  the end, with its date. It was there before this sort, so the list works on the first day. The songs **picked** in the
+  time of the profiles (any profile; read from `profiles.db`) count as well when the pick is older than the first score
+  record. After that the score records decide: a pick without one was started and left. Not in
+  the score history, as the game saves no score for them: songs that were quit, practice, songs slowed down, songs only
+  bots played, and songs with modifiers that make a score invalid.
+- **How many songs it goes by:** *Settings > Songs > Music Library > Recommended: Last Songs Used*, 5 to begin with, 1 to 20.
+  The newest weighs 1, each older one a little less, down to just over a half (with 5: 1, 0.9, 0.8, 0.7, 0.6).
+  The weights used to be 1, .75, .56, .42, .32; with those the first 30 came from the newest two songs alone.
+- **The ranking** (`RecommendedRanking.cs`): similarity from `similarity.json` times that weight, added up; a song never
+  played ×1.15, played over 30 days ago ×1.05, over 7 days ×0.95, else ×0.85; ×1.10 for a never played song that shares
+  a genre. The last 15 plays are left out. After what the data calls similar come songs of the same artist or genre, so
+  the list is long enough to go on.
+- **30 songs, and 30 more:** a red **SHOW MORE** button stands beside "SHOWING RECOMMENDED". With a controller press
+  **Select** (Backspace on a keyboard, shown in the help bar), or go to the last row, **SHOW 30 MORE**, and press Green.
+  The Red fret stays Back. When the ranking has run out, button and row are gone. It starts at 30 again when the sort
+  is chosen or left, when a song was played, and when the game starts.
+- **At most 2 songs per artist in every 30.** Songs held back lead the next 30, so none is lost; a page that cannot be
+  filled otherwise takes them anyway. Showing more never changes what was already shown.
+- **Filters** apply first: it recommends among the songs that pass. A **search** lists every match, as in the other
+  sorts; the recommendations are back when it is cleared.
+- **With nothing to show it says why:** nothing played yet, the last songs are not in the library, no song passes the
+  filters, or the data is still loading. Without `similarity.json` a heading says that only artist and genre are used.
+- **Practice Improvement stays, for everybody together:** choose a song, then the sections. Every real player's practice
+  loop is logged, without a name, and attempts logged for a profile before count as well.
+- **`profiles.db` stays on the disk** and nothing in it is deleted. Its table `PracticeAttempts` is still used, and `Picks` is read.
+- **Gone:** the Profiles page and its accuracy graph, creating a profile and its questions, Quickplay's Profile overlay
+  (All Songs / Recommended / Played / Not Played), *Who's Playing* in Difficulty Select, picks, and the settings
+  `LibraryProfileId` and `LibraryProfileView`. **Players** in the main menu now opens the Controls screen directly.
+- **Going back to an older build:** choose another sort first. Older builds do not know this one (number 1000 in
+  `settings.json`) and their library can fail to open with it.
+- **Tests:** `dotnet run --project tools/recommended-tests` checks the rules outside Unity; `Program.cs` says how to
+  print the list for a real score history.
+
+Files: new `Menu/MusicLibrary/MusicLibraryMenu.Recommended.cs`, `Song/Recommendations/RecommendedRanking.cs`,
+`Song/Recommendations/OldPicks.cs`, `Song/Recommendations/SimilarityStore.cs` (was in `SimilarityData.cs`), `Practice/` (`PracticeLog.cs`,
+`PracticeRules.cs`, `PracticeAttemptRecord.cs`), `Menu/ProfileList/ControlsScreen.cs` (was `PlayersTabs.cs`),
+`tools/recommended-tests/`; moved `Menu/PracticeImprovement/` (was in `Menu/Profiles/`) and
+`Gameplay/PracticeManager.Attempts.cs`; changed `SongRecommender.cs`, `LibrarySongKeys.cs`, `SongContainer.cs`,
+`Scores/ScoreContainer.cs`, `Scores/ScoreDatabase.cs`, `MusicLibraryMenu*.cs`, `PopupMenu.cs`, `Menu/Filters/`,
+`DifficultySelectMenu.cs`, `MainMenu.cs`, `MenuManager.cs`, settings, `en-US.json`. No prefab or scene was changed;
+none pointed at a script that was moved or removed.
+
+### qol/play-fixes (based on qol/add-songs-parts, 2027-01-01)
+
+Fixes for playing. Each one first looks at what the game can already do.
+
+**A) The replay check after every song is off.** Test builds (what this fork plays) simulated every finished song a second
+time and compared the result with the real run. On any difference they showed "Inconsistent Replay Results! ... Please
+report this issue to the YARG developers". In the logs of 2026-12-25 to 2027-01-01 that happened after 4 of 56 songs: once
+a guitar whose Star Power time differed by 3 ms, three times vocals, which the simulation judges a little differently.
+All four times the game was closed within two minutes. The dialog opened before the score screen had put up its own
+buttons, so closing it took away the score screen's buttons instead of the dialog's: no Continue any more, and every
+press raised an error (18 of them in the first log).
+
+- The check and its two dialogs are compiled out: `#if YARG_REPLAY_CHECK` in `ScoreScreenMenu.cs`, which nothing defines.
+  Replays are saved and watched as before, and the band score with bots still comes from the simulation (`GameManager`).
+- Also out: "Please report on Discord" in the quick-binding error, and the request to report bugs on YARG's Discord or
+  GitHub in the main menu's welcome text.
+- Left as they are: History's **Analyze** (Yellow; it only writes its result to the log), the "Replays Are In Beta"
+  notice, the Discord / Twitter / GitHub buttons of the main menu, Discord Rich Presence (General > Other), and the
+  downloads of source icons, the genre list and the list of contributors from YARG's GitHub (nothing is sent there). Unity's own crash and usage
+  reporting is off in the project settings.
+
+Files: `Menu/ScoreScreen/ScoreScreenMenu.cs`, `Menu/Persistent/DialogManager.cs`, `en-US.json`.
+
+**B) Nothing is drawn behind the highway.** What could be there, all loaded in one place for Quickplay, practice and
+replays (`VenueLoader.GetVenue`): the song's own background (a `bg.yarground` venue; a video named in song.ini or called
+`bg`, `background` or `video` `.mp4/.mov/.webm`; an image `bg` or `background` `.png/.jpg`), a file from the venue folder,
+and YARG's default venue, which every other song got. Stock has a switch for each of the three; they are now ON by
+default, and in the player's settings.json (copy: `settings.json.before-play-fixes`).
+
+- With all three on, the screen behind the highway is plain black: the scene's own camera clears to black, and the
+  background image, the dimmer and the venue picture stay switched off.
+- To get one back: **Settings > General > Venues/Backgrounds**, switch off *Disable Per-Song Backgrounds* (the song's
+  own), *Disable Global Backgrounds* (the venue folder) or *Disable Default Background* (the default venue). All three
+  are in plain sight now; stock hides two of them under the advanced settings.
+- Not a background, and unchanged: a chart's own highway picture (Graphics > Skins > *Use Chart Skins*), which lies on
+  the highway, not behind it. Of 1,548 songs looked at (folders and .sng files), 52 had an image, 9 a video and 1 its own
+  highway picture (Floral and Fading).
+
+Files: `Settings/SettingsManager.Settings.cs` (defaults), `SettingsManager.cs` (the two switches shown).
+
+**C) "Configure" is gone from a control's side panel.** That was stock 0.15's drum lane layout menu, behind the rows
+*4-Lane Drums Highway*, *Pro Drums Highway* and *5-Lane Drums Highway* in Players > Controls. The three rows are taken out
+of the list of rows a game mode shows (`GameModeExtensions.PossibleProfileSettings`), so no dead button is left; the menu
+and the prefabs are untouched. One saved layout was not the default: *temu drums*, 4-lane, in the order red, blue, yellow,
+green. It is back to red, yellow, blue, green in profiles.json (copy: `profiles.json.before-play-fixes`), because without
+the menu it could not have been changed any more.
+
+File: `Helpers/Extensions/GameModeExtensions.cs`.
+
+**D) The calibrator sets one number at a time, for any control, and says which.**
+
+What the three calibrations do (read from `SongRunner`, `BasePlayer` and `TrackElement`):
+
+- The game has one clock, and notes are judged on it. Each number says how late something is against that clock.
+- **Audio Calibration** is the sound, one number for everybody. The music is sent out that many ms early, because
+  speakers play it late (Bluetooth, a TV and a soundbar most of all). Change it when the speakers or headphones change.
+- **Video Calibration** is the picture, one number for everybody. The notes are drawn that many ms early, because a
+  screen shows them late (a TV most of all). It never changes what counts as a hit, only what you see. Change it when
+  the notes cross the line before or after the beat you hear although your hits count. There is no test for it.
+- **Input Calibration** is one control (a guitar, a kit, a keyboard, a microphone: Players > Controls, side panel). Its
+  presses count as that many ms earlier, on top of the sound. For an instrument that comes in later than the others: a
+  wireless kit, a MIDI adapter, a Bluetooth controller.
+- Tapping along to ticks measures the sound and the instrument together, and nothing can tell the two apart. So the
+  calibrator asks which number the result goes into.
+
+The calibrator (Settings > General > Calibration > Open Calibrator):
+
+- Its first screen is a list of every number: **The sound, for everybody** (Audio Calibration), then every connected
+  control with its own number (Input Calibration, with a sign: +35), then the picture and the own numbers of controls
+  that are not connected. Up / Down choose a row, Green starts its test, and the chosen row is the only number that
+  changes.
+- **A control's row:** only that control may tap, on any fret, key or pad (a MIDI kit needs no menu buttons). Its own
+  number becomes *measured - sound*. Nobody else moves.
+- **The sound:** anything may tap, also a keyboard nobody plays on; whoever taps first is the one that counts. The sound
+  becomes *measured - that control's own number*. Every own number stays, so everybody moves by the same amount, which
+  is what new speakers do to everybody. A kit that was calibrated once is right again without a second test.
+- **A microphone** is listed with its number but has no test: there is nothing to tap. Its number can be typed in its
+  side panel. (Possible later: a clap test. The game already hears a clap, for percussion notes, in steps of 40 ms; but
+  the microphone also hears the ticks from the speakers, so it needs trying with a real one.)
+- While it listens, any button is a tap, so there is no Back: without a tap it returns to the list after 20 seconds.
+  The result screen names the number that changed, with its old value, and how many taps were counted.
+- **Auto Calibrate Audio** (pause menu) listens to every player on a highway. With more than one person in the song,
+  each one's change goes into their own number and the sound stays, so nobody moves anybody else. Alone, a control that
+  has its own number gets the change there; alone and at 0, the sound moves, and the controls that have their own number
+  are moved the other way and stay where they were (other controls at 0 follow the sound).
+- The tap count is now read better: several presses of one tap (a fret and the strum, a button bound for the menu and
+  for the game) count once; taps ahead of the tick give a negative number instead of a positive one; delays over 375 ms
+  are no longer folded back (stock read 450 ms as 300).
+
+Checked without a person: `tools/calibration-tests` (`dotnet run`, plain .NET 8, it compiles `CalibrationRules.cs`
+itself): 277 checks of the rule, of auto calibration alone and in a band of four, and of the tap count, which gives stock's number
+in all 48 series where stock was right. Nobody has played the calibrator on a real instrument yet. To try:
+
+1. Settings > General > Calibration > Open Calibrator. The list shows *The sound, for everybody: 198 ms* and a row for
+   every control that is switched on, each with *own: 0 ms*.
+2. Choose *temu drums*, press Green on any other controller (or Enter), hit a pad once, then hit along with the ticks
+   for 15 seconds. Expected: "Listening to temu drums" under the count, then "temu drums: its own number is now ... ms
+   (was 0). The sound stays at 198 ms." with 12 or more taps counted. A number between -40 and +80 is plausible.
+3. The same on a guitar's row, tapping a fret or the strum bar.
+4. Back in the list: both own numbers are shown, and the sound is still 198.
+5. Play a song on the kit and on the guitar. Hits on the beat should read PERFECT more often than before, and not
+   drift to EARLY or LATE.
+6. Only if the speakers or the TV changed: choose *The sound*, tap on the main guitar. Expected: the sound changes,
+   the own numbers stay.
+7. To undo by hand: Audio Calibration is in Settings, each own number is *Input Calibration* in the control's side
+   panel (0 = none).
+
+Files: `Helpers/CalibrationRules.cs` (new: the arithmetic, plain C#), `Helpers/PlayerCalibration.cs`,
+`Helpers/AutoCalibrator.cs`, `Menu/Calibrator/Calibrator.cs` (the scene is stock: the screen is its one text and the help
+bar), `en-US.json`, `tools/calibration-tests/*` (new).
+
+### qol/drum-calibration (based on master, 2026-12-31)
+
+**Drums can be calibrated, separately from guitar.** The calibrator only listened to menu buttons, and a MIDI kit has none
+bound, so it never heard the pads. It now listens to the pads of every connected drum profile as well.
+
+*The rule below, drums only, was made general a day later: every control can have its own number, and the calibrator
+asks which number to set. See qol/play-fixes, D. What stays from this branch: pads are heard, and presses are timed by
+their input time stamp.*
+
+- Calibrating on a **drum kit** sets *Input Calibration* of that drum profile, on top of the shared audio calibration.
+- Calibrating on **anything else** sets the shared *Audio Calibration*, as before. Drum profiles that were calibrated are
+  moved the other way, so their timing stays as it was; one that never was (0) follows the shared value.
+- Changing *Audio Calibration* by hand moves everybody, drums included: that is the one to use for new speakers.
+- *Auto Calibrate Audio* in the pause menu follows the same rule, and no longer takes a player's own offset for an error.
+- Presses are timed by their input time stamp, as during a song, not by the frame that noticed them.
+
+**Recommendations know generated charts again.** The song key strips today's title tag, `(v/g/d) (HH:MM MM/DD)`; before, such
+a song never matched its entry in `similarity.json`.
+
+Files: `Assets/Script/Helpers/PlayerCalibration.cs` (new), `AutoCalibrator.cs`, `Menu/Calibrator/Calibrator.cs`,
+`BasePlayer.cs`, `Song/Recommendations/SongKey.cs`.
+
 ### qol/note-names (based on master, 2026-12-31)
 
 **Vocals: the note names along the left edge of the lane are the guide again.** The half wheel that turned with the voice
@@ -165,9 +383,9 @@ notes.mid (every existing track byte-identical), on the chart's own tempo map; t
 song.ini (inside the .sng) gets `supplemented = vocals,drums,...` and the name an `(HH:MM MM/DD)` tag. A `notes.chart`
 cannot hold sung notes, so once vocals were made it becomes a `notes.mid` that plays the same (the generator converts it).
 
-- **Download + Supplement button** in Download Songs' details panel, in the Open in Browser slot (Encore charts never
-  show that button; on a RhythmVerse chart with a web page the browser button keeps the slot and only the setting
-  below supplements it). Once the chart is downloaded this session it reads *Supplement* and runs on the installed
+- **Download + Supplement button** in Download Songs' details panel, in the Open in Browser slot (that button
+  shows only for charts the game can't download, and after a failed download, since qol/add-songs-real-parts). Once the
+  chart is downloaded this session it reads *Supplement* and runs on the installed
   file without downloading again. It opens a popup with two optional fields: a **YouTube URL** (better audio for
   the generator; it is lined up with the chart audio by cross-correlation first and only used when it matches) and
   **lyrics** (plain text or LRC, multi-line; empty = the chart's own timed lyrics, else the generator's online lookup). Popup keys: Green = Start,
@@ -231,6 +449,15 @@ download, library rescan), `ChartQueuePanel.cs` (the list), `ChartSupplementFeed
 lookup), `SupplementPopup.cs` (the popup, in the game's own dialog frame: `QolKit/QolDialog.cs`), `ChartDownloadMenu.cs`
 (button, focus), `MenuManager.cs` (`CurrentMenu`), `SettingsManager*.cs` (two toggles and two hidden paths), `en-US.json`.
 
+### qol/add-songs-parts
+
+**Add Songs shows the parts an Encore chart really has.** It showed the `diff_*` values the charter typed into song.ini,
+which can name parts without a note ("Floral and Fading" by aRandumDude: guitar only, listed with bass, drums and keys).
+Encore also scans the notes (`notesData`), and that now decides; a part without a stated difficulty shows 0. In a sample of
+167 charts (2027-01-01) 8 claimed parts they lack and 4 had vocals they didn't list; four downloaded files matched the
+scan. RhythmVerse charts show what is listed for the file until they are downloaded, then what was counted in it: see
+qol/add-songs-real-parts. File: `Assets/Script/Downloads/EncoreProtocol.cs`.
+
 ### qol/download-formats (based on qol/all)
 
 **Every file type Add Songs downloads now ends up playable: .rar/.7z are extracted, and Rock Band files with
@@ -286,6 +513,8 @@ from each source and running them through YARG.Core's real song scan (`CacheHand
 list, rows, sidebar, buttons, fonts, menu palette) through a small kit, and the main menu is regrouped.
 
 #### Menu map
+
+Since qol/recommended-sort **Players** has no tabs: it opens Controls directly, and Improvement begins with the song.
 
 | Main menu | Opens | Notes |
 |---|---|---|
@@ -355,7 +584,10 @@ bars keep their own drawing.
 - Removed: `Downloads/DownloadMenuUi.cs` (`DownloadNavItem` became `QolKit/QolNavItem`).
 - No prefab or scene edits.
 
-### qol/profiles (based on qol/all)
+### qol/profiles (based on qol/all) — superseded by qol/recommended-sort
+
+The profiles of persons are gone since qol/recommended-sort; of what follows, only the relabelled strings and Practice
+Improvement (now for everybody together) remain.
 
 **Profiles are people; instrument connections are controllers.** What stock YARG calls a *profile* (binding,
 instrument, settings) is an **Instrument Connection** in this fork (relabelled strings below). A **Profile** is a
@@ -659,6 +891,9 @@ Files:
   folder-backed dropdowns), `SettingsManager.cs`, `SettingsManager.Settings.cs`, `en-US.json`.
 
 ### qol/recommendations (based on qol/all)
+
+Since qol/recommended-sort the recommendations are a sort of the library and go by the last songs played; that section
+has the current rules. The similarity data and the matching of songs below are unchanged.
 
 **Song recommendations from a similarity dataset.** Since qol/profiles the recommendations belong to a *profile*
 (a person) and come from its Quickplay picks and onboarding answers only; they are shown by Quickplay's Profile

@@ -105,7 +105,8 @@
             "Harmony": "Harmony",
             "Band": "Band",
             "Playcount": "Play Count",
-            "Random": "Random"
+            "Random": "Random",
+            "Recommended": "Recommended"
         },
         "StarPowerActivationType" : {
             "Freestyle": "Freestyle",
@@ -122,7 +123,26 @@
     "Menu": {
         "Calibrator": {
             "Detected": "Detected",
-            "NotEnoughData": "There isn't enough data to get an accurate result.\nPress back to exit."
+            "NotEnoughData": "Not enough taps in time with the ticks. Nothing was changed.\nGo back and try again.",
+            "Question": "Which number do you want to set?",
+            "SoundRow": "The sound, for everybody: {0} ms",
+            "ControlRow": "{0}  ·  {1}  ·  own: {2} ms",
+            "SoundHelp": "For new speakers, a TV or Bluetooth: the sound comes out later for everybody.\nTap along on any instrument. Every control moves by the same amount.",
+            "ControlHelp": "For an instrument that feels early or late while the others are fine.\nTap along on {0}. Only its own number changes, on top of the sound.",
+            "MicrophoneHelp": "A microphone has nothing to tap on, so there is no test for it.\nIts number can be typed: Players → Controls → {0} → Input Calibration.",
+            "Picture": "The picture, for everybody: {0} ms (no test: Settings → Video Calibration)",
+            "NotConnected": "Not connected now: {0}",
+            "WaitSound": "The sound, for everybody\nTap along with the ticks, on any instrument.\nOne tap starts them.",
+            "WaitControl": "{0} only\nTap along with the ticks on it: any fret, key or pad.\nOne tap starts them.",
+            "WaitBack": "No tap for {0} seconds: back to the list.",
+            "ListeningTo": "Listening to {0}",
+            "NoControl": "a keyboard without a control",
+            "NothingHeard": "No tap came in from {0}. Is it switched on, and one of the active controls?",
+            "NothingHeardSound": "No tap came in.",
+            "ResultControl": "{0}: its own number is now {1} ms (was {2}).\nThe sound stays at {3} ms. Nobody else moved.",
+            "ResultSound": "The sound is now {0} ms (was {1}), for everybody.\nMeasured on {2}, which keeps its own {3} ms.",
+            "ResultSoundNoControl": "The sound is now {0} ms (was {1}), for everybody.",
+            "Taps": "{0} taps counted."
         },
         "Common": {
             "Apply": "Apply",
@@ -282,8 +302,6 @@
             "SitOut": "Sit Out",
 			"Disconnect" : "Disconnect",
             "Done": "Done",
-            "WhosPlaying": "Who's Playing",
-            "WhosPlayingNone": "No Profile",
             "WarningPlayerNoInputDevice" : "This player has no input device assigned! Assign one in Players → Controls.",
             "WarningVocalistNoMicrophone" : "This vocalist has no microphone assigned! Assign one in Players → Controls."
         },
@@ -303,7 +321,7 @@
             "PlayWithReplay": "Play With Replay"
         },
         "Main": {
-            "MessageOfTheDay": "<align=center><size=32><b>Welcome to v0.15!</b></size></align>\n\nv0.15 is a major update that adds many highly requested and necessary gameplay features such as roll/trill lanes and Big \"YARG\" endings, as well as revamped user interface in the song selection and results screen, drum lane customization, automatic genre categorization, experimental custom vocalist characters in venues, and more.\n\n<b>If you have any feedback or find any bugs, please let us know on Discord or GitHub.</b>\n\nHappy YARGin'!",
+            "MessageOfTheDay": "<align=center><size=32><b>Welcome to v0.15!</b></size></align>\n\nv0.15 is a major update that adds many highly requested and necessary gameplay features such as roll/trill lanes and Big \"YARG\" endings, as well as revamped user interface in the song selection and results screen, drum lane customization, automatic genre categorization, experimental custom vocalist characters in venues, and more.\n\nHappy YARGin'!",
             "Options": {
                 "Quickplay": "Quickplay",
                 "Practice": "Practice",
@@ -326,13 +344,7 @@
             "PitchPractice": "Pitch Practice",
             "PitchPracticeAbout": "Sing along with target notes and see how close your pitch is, live, on a vocal lane.\n\nNeeds a control with a microphone (Players → Controls).",
             "Improvement": "Improvement",
-            "ImprovementAbout": "See how your practiced sections improve over your attempts: each section's hit % from your first tries to now, and the weakest sections to work on.\n\nChoose a profile, then a song."
-        },
-        "Players": {
-            "Title": "Players",
-            "Profiles": "Profiles",
-            "Controls": "Controls",
-            "ControlsSubtitle": "Controllers, microphones and their settings"
+            "ImprovementAbout": "See how your practiced sections improve over your attempts: each section's hit % from your first tries to now, and the weakest sections to work on.\n\nEverybody's practice counts together. Choose a song."
         },
         "Downloads": {
             "Title": "Download Songs",
@@ -469,10 +481,30 @@
                 "OpenSheet": "Open Sheet in Browser",
                 "NextSection": "Next Section",
                 "Reload": "Reload List",
+                "PartsNote": "Parts, as the sheet says: {0}",
+                "PartsUnknown": "The sheet does not say which parts these charts have.",
+                "PartsHint": "After a rescan the song list shows the real parts of each song.",
                 "BrowseOnly": "Packs open in your browser (mostly Google Drive folders, which can't be downloaded in game). Extract them into one of your song folders, then rescan."
             },
             "Difficulty": "Difficulty",
             "NoParts": "No difficulty information.",
+            "Parts": {
+                "Counted": "counted from the notes",
+                "Listed": "as listed by {0}, checked after the download",
+                "ListedOnly": "as listed by {0}",
+                "VocalsLikely": "vocals: probably",
+                "Found": "counted in the downloaded file",
+                "InLibrary": "in your library",
+                "NoneListed": "{0} does not say which parts this file has.",
+                "NoneFound": "The downloaded file has no part with enough notes to play.",
+                "Or": "{0} or {1}",
+                "LessToast": "Downloaded {0}. It only has {1}; the listing also named {2}.",
+                "EmptyToast": "Downloaded {0}, but it has no notes to play. The listing named {1}.",
+                "Less": "Has {0}. Not in it, though listed: {1}.",
+                "Empty": "Has no notes to play, though listed: {0}.",
+                "More": "Also has {0}, which was not listed.",
+                "Supplement": "No {0}. Supplement can add them."
+            },
             "NoAlbumArt": "No album art",
             "InLibrary": "IN LIBRARY",
             "OtherChartInLibrary": "OTHER CHART IN LIBRARY",
@@ -632,27 +664,20 @@
                 "SimilarShared": "Similar to {0} — shared: {1}",
                 "SimilarArtist": "Similar to {0} — similar artist",
                 "SameArtist": "Same artist as {0}",
-                "SameGenre": "Same genre as {0} ({1})",
-                "YouChose": "You chose {0}",
-                "YouLikeArtist": "You like {0}",
-                "YouLikeGenre": "You like {0}"
+                "SameGenre": "Same genre as {0} ({1})"
             },
-            "ProfileControl": {
-                "Open": "Profile",
-                "None": "None",
-                "Current": "» {0}",
-                "Summary": "{0} · {1}",
-                "Header": "{0}  ·  {1}  ·  {2}",
-                "HeaderNoView": "{0}  ·  {1}",
+            "RecommendedSort": {
                 "Showing": "SHOWING ",
-                "RecommendedFor": "RECOMMENDED FOR {0}",
-                "PlayedBy": "PLAYED BY {0} (NEWEST FIRST)",
-                "View": {
-                    "AllSongs": "All Songs",
-                    "Recommended": "Recommended",
-                    "Played": "Played",
-                    "NotPlayed": "Not Played"
-                }
+                "Title": "RECOMMENDED",
+                "ShowMore": "Show More",
+                "ShowMoreRow": "SHOW {0} MORE",
+                "ShowMoreHelp": "{0} of {1} recommended songs shown",
+                "Loading": "LOADING RECOMMENDATIONS...",
+                "NoHistory": "PLAY A SONG TO GET RECOMMENDATIONS",
+                "NoSeeds": "THE SONGS PLAYED LAST ARE NOT IN THE LIBRARY",
+                "Nothing": "NOTHING SIMILAR TO THE SONGS PLAYED LAST",
+                "NothingFiltered": "NO RECOMMENDED SONG PASSES THE FILTERS",
+                "NoData": "NO SIMILARITY DATA: SAME ARTIST OR GENRE ONLY"
             },
             "PlayableSongs": "PLAYABLE SONGS",
             "RandomSong": "RANDOM SONG",
@@ -664,9 +689,7 @@
                 "Header": {
                     "SortBy": "Sort By...",
                     "GoTo": "Go To...",
-                    "SelectPlaylists": "Select Playlists",
-                    "Profile": "Profile",
-                    "ChangeCurrentProfile": "Change Current Profile"
+                    "SelectPlaylists": "Select Playlists"
                 },
                 "Item": {
                     "RandomSong": "Random Song",
@@ -688,8 +711,6 @@
                     "CopySongChecksum": "Copy Song Checksum",
                     "CollapseAll": "Collapse All",
                     "ExpandAll": "Expand All",
-                    "ChangeCurrentProfile": "Change Current: {0}",
-                    "CreateProfile": "Create Profile...",
                     "PracticeImprovement": "Practice Improvement..."
                 }
             },
@@ -846,112 +867,33 @@
             "NoteSkinExample": "(example)",
             "NoteSkinMissing": "(missing)"
         },
-        "Profiles": {
-            "Title": "Profiles",
-            "NotReady": "Profiles are not available (profiles.db could not be opened).",
-            "Change": "Change",
-            "Rename": "Rename",
-            "Delete": "Delete",
-            "Search": "Search",
+        "PracticeImprovement": {
+            "Title": "Practice Improvement",
+            "NotReady": "Practice Improvement is not available (profiles.db could not be opened).",
             "All": "All",
             "Cycler": "{0}:  < {1} >",
             "SongDisplay": "{0} — {1}",
-            "ListSubtitle": "The people who play: picks, plays and progress",
-            "ListHint": "Choose a profile to see its page. Yellow renames, Blue deletes.",
-            "ListDetail": "{0} picks · {1} plays",
-            "CreateProfile": "+ Create Profile",
-            "AboutTitle": "Profiles and Controls",
-            "About": "Profiles are people. Controls are their controllers.\n\nPick the current profile in Quickplay (Select). Set Who's Playing in Difficulty Select to record accuracy.",
-            "RenameTitle": "Rename {0}",
-            "DeleteTitle": "Delete {0}?",
-            "DeleteMessage": "{0}'s picks, plays and practice history are deleted. Scores and controls are kept.",
-            "Deleted": "Deleted {0}",
-            "CreateTitle": "Create Profile",
-            "CreateSubtitle": "What do you like to play?",
-            "CreateHint": "Add 1 to 10 answers. No repeats.",
-            "NameRow": "Name: {0}",
-            "NameEmpty": "(choose a name)",
-            "NameTitle": "Profile Name",
-            "OneIsEnough": "ONE TAB IS ENOUGH",
-            "OneIsEnoughLong": "These start your recommendations; your real picks take over as you play.",
-            "TabActive": "» ",
-            "TabCount": "{0} / {1}",
-            "Tab": {
-                "Genre": "Genres",
-                "Artist": "Artists",
-                "Song": "Songs"
-            },
-            "Add": {
-                "Genre": "+ Add a Genre",
-                "Artist": "+ Add an Artist",
-                "Song": "+ Add a Song"
-            },
-            "Remove": "Remove",
-            "TabFull": "Full ({0} of {0})",
-            "FinishCreate": "Create Profile",
-            "YourAnswers": "Your Answers",
-            "AnswersLine": "{0}: {1}",
-            "NoAnswersYet": "—",
-            "Created": "Created {0}",
-            "PickTitle": {
-                "Genre": "Add a Genre",
-                "Artist": "Add an Artist",
-                "Song": "Add a Song"
-            },
-            "PickSubtitle": "From your library. Yellow to search.",
-            "PickSearching": "Searching \"{0}\" — Yellow to search again",
-            "PickHint": "Choose one to add it. Answers already added are not listed.",
-            "PickNothing": "Nothing matches.",
-            "PickMore": "{0} more — search to narrow the list",
-            "PickSide": "{0} of 10 answers in this tab.",
-            "SearchTitle": "Search",
-            "Error": {
-                "None": "",
-                "NameMissing": "Choose a name first.",
-                "NameTooLong": "That name is too long (32 characters at most).",
-                "NameTaken": "There is already a profile with that name.",
-                "NoAnswers": "Add at least one answer in any tab.",
-                "TooManyAnswers": "That tab is full (10 answers at most).",
-                "DuplicateAnswer": "That answer is already added."
-            },
-            "ProfileSubtitle": "{0} picks · {1} plays · since {2}",
-            "ProfileHint": "Left/Right change the graph filters. Filters combine.",
-            "FilterInstrument": "Instrument",
-            "FilterGenre": "Genre",
-            "OpenImprovement": "Practice Improvement →",
-            "RecentPicks": "RECENT PICKS",
-            "RecentPlays": "RECENT PLAYS",
-            "NoPicks": "No picks yet. Start songs from Quickplay with this profile current.",
-            "NoPlays": "No plays yet. Choose this profile in Who's Playing.",
-            "PlayDetail": "{0} · {1}",
-            "GraphTitle": "Accuracy Over Time",
-            "GraphEmpty": "No plays match these filters.",
-            "GraphStats": "{0} plays · average {1} · last 5: {2} · {3} FCs",
-            "GraphLegend": "<color={0}>■</color> each play   <color={1}>■</color> rolling average (last 5)",
-            "Improvement": {
-                "Title": "Practice Improvement",
-                "ChooseProfile": "Choose a profile.",
-                "ChooseSong": "{0}'s practiced songs, most recent first.",
-                "Hint": "Practice attempts are logged for players with a profile in Who's Playing.",
-                "AboutTitle": "How It Works",
-                "About": "Every practice loop saves an attempt with your hit % for each player with a profile.\n\nPick a song to see its weakest sections.",
-                "NoProfiles": "No profiles yet. Create one from Profiles.",
-                "NoAttempts": "No practice attempts yet.",
-                "NoAttemptsAtSpeed": "No attempts at this speed.",
-                "TriesDetail": "{0} tries",
-                "SongDetail": "{0} tries · {1}",
-                "SectionsSubtitle": "{0} · {1} tries",
-                "SectionsHint": "Select a section to graph it. Left/Right on Speed filters by speed.",
-                "Speed": "Speed",
-                "Sections": "SECTIONS (FIRST 3 → LAST 3 TRIES)",
-                "WholeRange": "Custom range",
-                "SectionLine": "{0}: {1} → {2} over {3} tries",
-                "Weakest": "WEAKEST SECTIONS (LAST 3 TRIES)",
-                "WeakLine": "{0}. {1} — {2}",
-                "Legend": "<color={0}>■</color> each try   <color={1}>■</color> rolling average (last 5)",
-                "FirstTry": "First try",
-                "TryN": "Try {0}"
-            }
+            "ChooseSong": "Practiced songs, most recent first.",
+            "Hint": "Every practice loop is logged, whoever plays.",
+            "AboutTitle": "How It Works",
+            "About": "Every practice loop saves an attempt with the hit % of each player. Everybody's attempts count together.\n\nPick a song to see its weakest sections.",
+            "NoAttempts": "No practice attempts yet.",
+            "NoAttemptsAtSpeed": "No attempts at this speed.",
+            "SongDetail": "{0} tries · {1}",
+            "SectionsSubtitle": "{0} tries",
+            "SectionsHint": "Select a section to graph it. Left/Right on Speed filters by speed.",
+            "Speed": "Speed",
+            "Sections": "SECTIONS (FIRST 3 → LAST 3 TRIES)",
+            "WholeRange": "Custom range",
+            "SectionLine": "{0}: {1} → {2} over {3} tries",
+            "Weakest": "WEAKEST SECTIONS (LAST 3 TRIES)",
+            "WeakLine": "{0}. {1} — {2}",
+            "Legend": "<color={0}>■</color> each try   <color={1}>■</color> rolling average (last 5)",
+            "FirstTry": "First try",
+            "TryN": "Try {0}"
+        },
+        "QolKit": {
+            "Change": "Change"
         },
         "ScoreScreen" : {
             "BandScoreNotSaved" : "Score not saved",
@@ -1500,7 +1442,7 @@
             "AudioCalibration": {
                 "Name": "Audio Calibration (ms)",
                 "PauseName": "Audio Calibration (ms)",
-                "Description": "Audio calibration in milliseconds. Use the calibrator to automatically calibrate. Higher values make the audio play earlier, while lower ones make the audio play later."
+                "Description": "How many milliseconds early the music is sent out, for everybody, because sound takes time to leave the speakers. Higher: the music plays earlier. Measure it in the calibrator (The sound) after a change of speakers, TV or headphones. Every control adds its own number on top (its Input Calibration; the calibrator measures that too)."
             },
             "AccountForHardwareLatency": {
                 "Name": "Account For Audio Hardware Latency",
@@ -1857,6 +1799,10 @@
                 "Name": "Show Selection Timeout",
                 "Description": "The amount of time to wait for votes before picking a song or refreshing the categories."
             },
+            "RecommendedFromLastSongs": {
+                "Name": "Recommended: Last Songs Used",
+                "Description": "Sort By > Recommended in the music library lists songs like the last ones played to the end on this computer, whoever played them. Songs picked in the time of the profiles, before scores were kept, count too. This is how many of those last songs count (1 to 20). The newest counts most."
+            },
             "RequireAllDifficulties": {
                 "Name": "Require All Difficulties",
                 "Description": "Require show songs to have at least Easy, Medium, Hard, and Expert difficulties"
@@ -2013,12 +1959,12 @@
             "VideoCalibration": {
                 "Name": "Video Calibration (ms)",
                 "PauseName": "Video Calibration (ms)",
-                "Description": "Video calibration in milliseconds. Use the calibrator to automatically calibrate. This accounts for delays between the game's processing and the actual frame being displayed."
+                "Description": "How many milliseconds early the notes are drawn, for everybody, because a screen (a TV above all) takes time to show a picture. It only moves what you see, never what counts as a hit. There is no test for it: raise it until the notes cross the line on the beat you hear."
             },
             "AutoCalibrateAudio": {
                 "Name": "Auto Calibrate Audio",
                 "PauseName": "Auto Calibrate Audio",
-                "Description": "Automatically adjusts calibration during gameplay based on your input timing."
+                "Description": "While you play, moves your timing by how early or late you hit. With others in the song, or when your control already has its own number (Input Calibration), only that number changes. Alone and without one, Audio Calibration changes, and the controls that have their own number stay where they are. Scores are not saved while it is on."
             },
             "AutoCalibrateVideo": {
                 "Name": "Auto Calibrate Video",

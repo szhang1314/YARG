@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- YARG.Core from its sources, built here so that nothing is written to the submodule. In a worktree without it:
+       -p:YargCore=<main checkout>\YARG.Core\YARG.Core -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>YARG.Core</AssemblyName>
+    <YargCore Condition="'$(YargCore)' == ''">..\..\..\YARG.Core\YARG.Core</YargCore>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Melanchall.DryWetMidi.Nativeless" Version="7.0.0" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="System.Runtime.CompilerServices.Unsafe" Version="6.0.0" />
+    <PackageReference Include="ZString" Version="2.5.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="$(YargCore)\**\*.cs" Exclude="$(YargCore)\**\obj\**;$(YargCore)\**\bin\**" LinkBase="core" />
+  </ItemGroup>
+
+</Project>

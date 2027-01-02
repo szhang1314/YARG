@@ -148,12 +148,12 @@ namespace YARG.Menu.MusicLibrary
             var predicate = YARG.Menu.Filters.FiltersMenu.ActiveFilterPredicate;
             bool inLibrary = !PlaylistMode && MenuState == MenuState.Library;
             bool shouldApplyFilters = inLibrary && predicate != null;
-            bool shouldShowFilteredCounts = inLibrary &&
-                (_searchField.IsSearching || predicate != null || LibraryProfileView.IsFiltering);
 
-            // QoL Profile control: the view narrows the song set first, then the filters apply on top
-            if (inLibrary)
-                _sortedSongs = ApplyProfileView(_sortedSongs, predicate);
+            // QoL: the Recommended sort lists its ranking of the songs that pass the filters
+            _sortedSongs = ApplyRecommendedSort(_sortedSongs, predicate);
+
+            bool shouldShowFilteredCounts = inLibrary &&
+                (_searchField.IsSearching || predicate != null || ShowsRecommended);
 
             if (shouldApplyFilters)
                 _sortedSongs = ApplyFilterPredicate(_sortedSongs, predicate);
@@ -288,7 +288,12 @@ namespace YARG.Menu.MusicLibrary
             }
 
             SortAttribute nextSort;
-            if (SettingsManager.Settings.LibrarySort >= SortAttribute.Playable)
+            if (SettingsManager.Settings.LibrarySort == SortAttribute.Playable)
+            {
+                // QoL: the last one of the round (its number does not follow the others)
+                nextSort = SortAttribute.Recommended;
+            }
+            else if (SettingsManager.Settings.LibrarySort > SortAttribute.Playable)
             {
                 nextSort = SortAttribute.Name;
             }
@@ -313,15 +318,28 @@ namespace YARG.Menu.MusicLibrary
         {
             var snapshot = CaptureSelectionSnapshot();
 
+            // QoL: the Recommended sort begins with its first 30 songs whenever it is chosen or left
+            bool recommendedChosen = sort == SortAttribute.Recommended && !IsRecommendedSort;
+            if (sort != SettingsManager.Settings.LibrarySort)
+            {
+                ResetRecommendedPages();
+            }
+
             // Keep the previous sort attribute, too, so it can be used to
             // sort the list of unplayed songs and possibly for other things
-            if (sort != SortAttribute.Playcount && sort != SortAttribute.Stars)
+            if (sort != SortAttribute.Playcount && sort != SortAttribute.Stars &&
+                sort != SortAttribute.Recommended)
             {
                 SettingsManager.Settings.PreviousLibrarySort = sort;
             }
             SettingsManager.Settings.LibrarySort = sort;
             UpdateSearch(true);
             RestoreSelectionSnapshot(snapshot);
+
+            if (recommendedChosen && ShowsRecommended)
+            {
+                SelectFirstRecommended();
+            }
         }
 
         public void ApplySortFromPopup(SortAttribute sort, bool ascending = true)
@@ -377,9 +395,9 @@ namespace YARG.Menu.MusicLibrary
                         MenuData.Colors.HeaderSecondary,
                         700);
                 }
-                else if (TrySetProfileViewSortHeader())
+                else if (TrySetRecommendedSortHeader())
                 {
-                    // QoL Profile control: "SHOWING RECOMMENDED FOR SAM" (these views ignore the sort)
+                    // QoL: "SHOWING RECOMMENDED"
                 }
                 else if (SettingsManager.Settings.LibrarySort < SortAttribute.Instrument)
                 {
@@ -487,6 +505,9 @@ namespace YARG.Menu.MusicLibrary
                 _sortInfoHeaderStarCountText.text = ZString.Concat(obtainedStars, totalStars);
                 _sortInfoHeaderStarIcon.color = _sortInfoHeaderStarIcon.color.WithAlpha(1);
             }
+
+            // QoL: the red SHOW MORE button beside the banner of the Recommended sort
+            UpdateShowMoreButton();
         }
 
         private int GetPlaylistCountForHeader()

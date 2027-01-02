@@ -262,10 +262,12 @@ namespace YARG.Downloads
                 return null;
             }
 
+            // Only the file's own record: song["data"] is shared by every file of the song, whatever parts they have
+            int vocals = Vocals(file, data, out bool vocalsLikely);
             var parts = new List<ChartPartDifficulty>();
             foreach (var (field, part) in PartFields)
             {
-                int intensity = Intensity(file, field);
+                int intensity = part == "vocals" ? vocals : Intensity(file, field);
                 if (intensity >= 0)
                 {
                     parts.Add(new ChartPartDifficulty(part, intensity));
@@ -302,11 +304,13 @@ namespace YARG.Downloads
                 AlbumArtId    = RhythmVerseLinks.Absolute(art) ?? string.Empty,
                 LengthMs      = seconds is > 0 ? seconds * 1000 : null,
                 Parts         = parts,
+                PartsOrigin   = ChartPartsOrigin.Listed,
+                VocalsLikely  = vocalsLikely,
                 DiffGuitar    = Intensity(file, "diff_guitar"),
                 DiffBass      = Intensity(file, "diff_bass"),
                 DiffDrums     = Intensity(file, "diff_drums"),
                 DiffKeys      = Intensity(file, "diff_keys"),
-                DiffVocals    = Intensity(file, "diff_vocals"),
+                DiffVocals    = vocals,
                 DownloadUrl   = links.DownloadUrl,
                 BrowserUrl    = links.BrowserUrl,
                 CanDownload   = links.DownloadUrl != null,
@@ -364,6 +368,22 @@ namespace YARG.Downloads
         {
             long? tier = Long(obj, key);
             return tier is >= 1 and <= 7 ? (int) tier.Value - 1 : -1;
+        }
+
+        /// <summary>
+        /// The intensity of the vocals, or -1. The site marks nearly every Clone Hero file "vocals_lyrics_only", sung or
+        /// not. Among those, files counted on 2027-01-01 had sung notes when a level was given (by the file, else by
+        /// the song) and guitar, bass and drums were there too (8 of 9), and seldom otherwise (3 of 23).
+        /// </summary>
+        private static int Vocals(JObject file, JObject song, out bool likely)
+        {
+            likely = false;
+            if (Long(file, "vocals_lyrics_only") is not 1) return Intensity(file, "diff_vocals");
+
+            int intensity = Intensity(Long(file, "diff_vocals") is null ? song : file, "diff_vocals");
+            likely = intensity >= 0 && Intensity(file, "diff_guitar") >= 0 && Intensity(file, "diff_bass") >= 0 &&
+                Intensity(file, "diff_drums") >= 0;
+            return likely ? intensity : -1;
         }
 
         private static string Html(string s) => string.IsNullOrEmpty(s) ? string.Empty : WebUtility.HtmlDecode(s).Trim();

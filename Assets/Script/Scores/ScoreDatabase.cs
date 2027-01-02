@@ -241,6 +241,20 @@ namespace YARG.Scores
             );
         }
 
+        /// <summary>
+        /// QoL (the library's Recommended sort): the newest plays first, with only the date and what names the
+        /// song. Every row is a song somebody played to the end; playing along with a replay counts too.
+        /// </summary>
+        public List<GameRecord> QueryRecentPlays(int limit)
+        {
+            return Query<GameRecord>(
+                @"SELECT Id, Date, SongChecksum, SongName, SongArtist FROM GameRecords
+                ORDER BY Date DESC, Id DESC
+                LIMIT ?",
+                limit
+            );
+        }
+
         public List<PlayerScoreRecord> QueryAllPlayerScoreRecords()
         {
             return Query<PlayerScoreRecord>(

@@ -168,9 +168,16 @@ namespace YARG.Menu.Downloads
                 _newSongs = true;
                 OnLibraryChanged();
 
-                ToastManager.ToastSuccess(Localize.KeyFormat(job.Converted
-                    ? KEY + "ConvertedToast"
-                    : KEY + "DownloadedToast", name));
+                if (job.NotThere.Count > 0)
+                {
+                    ToastManager.ToastWarning(ChartPartsText.LessToast(job, name));
+                }
+                else
+                {
+                    ToastManager.ToastSuccess(Localize.KeyFormat(job.Converted
+                        ? KEY + "ConvertedToast"
+                        : KEY + "DownloadedToast", name));
+                }
                 if (!IsScannedFolder(job.Folder))
                 {
                     ToastManager.ToastWarning(Localize.KeyFormat(KEY + "NotInSongFolders", job.Folder));
@@ -220,7 +227,10 @@ namespace YARG.Menu.Downloads
         private static void OnSupplementFinished(SupplementJob job)
         {
             ChartSupplementFeedback.Toast(job);
-            if (job.Outcome is { Written: true }) OnLibraryChanged();
+            if (job.Outcome is not { Written: true }) return;
+
+            OnLibraryChanged();
+            ChartDownloadQueue.Recount(job.Download).Forget();
         }
 
         #endregion

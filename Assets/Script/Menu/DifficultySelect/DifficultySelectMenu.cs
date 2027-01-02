@@ -18,7 +18,6 @@ using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
 using YARG.Menu.Filters;
 using YARG.Player;
-using YARG.Profiles;
 using YARG.Song;
 
 namespace YARG.Menu.DifficultySelect
@@ -36,8 +35,7 @@ namespace YARG.Menu.DifficultySelect
             Instrument,
             Difficulty,
             Modifiers,
-            Harmony,
-            Profile
+            Harmony
         }
 
         [SerializeField]
@@ -217,9 +215,6 @@ namespace YARG.Menu.DifficultySelect
                 case State.Harmony:
                     CreateHarmonyMenu();
                     break;
-                case State.Profile:
-                    CreateProfileMenu();
-                    break;
             }
 
             _lastMenuState = _menuState;
@@ -315,19 +310,6 @@ namespace YARG.Menu.DifficultySelect
                         modifierText, _lastMenuState == State.Modifiers, () =>
                     {
                         _menuState = State.Modifiers;
-                        UpdateForPlayer();
-                    });
-                }
-
-                // QoL: which profile (person) this player is; they get the performance credit
-                if (!player.Profile.IsBot && ProfileStore.Profiles.Count > 0)
-                {
-                    var who = ProfileStore.Get(ProfileStore.GetConnectionProfile(player.Profile.Id));
-                    CreateItem(LocalizeHeader("WhosPlaying"),
-                        who?.Name ?? LocalizeHeader("WhosPlayingNone"),
-                        _lastMenuState == State.Profile, () =>
-                    {
-                        _menuState = State.Profile;
                         UpdateForPlayer();
                     });
                 }
@@ -480,30 +462,6 @@ namespace YARG.Menu.DifficultySelect
             }
         }
 
-        private void CreateProfileMenu()
-        {
-            var connection = CurrentPlayer.Profile;
-            var current = ProfileStore.GetConnectionProfile(connection.Id);
-
-            CreateItem(LocalizeHeader("WhosPlayingNone"), current == null, () =>
-            {
-                ProfileStore.SetConnectionProfile(connection.Id, null);
-                _menuState = State.Main;
-                UpdateForPlayer();
-            });
-
-            foreach (var profile in ProfileStore.Profiles)
-            {
-                var id = profile.Id;
-                CreateItem(profile.Name, current == id, () =>
-                {
-                    ProfileStore.SetConnectionProfile(connection.Id, id);
-                    _menuState = State.Main;
-                    UpdateForPlayer();
-                });
-            }
-        }
-
         private void UpdateModifierMenu()
         {
             var profile = CurrentPlayer.Profile;
@@ -595,10 +553,6 @@ namespace YARG.Menu.DifficultySelect
                 speed = Mathf.Clamp(speed, 0.1f, 50.0f);
                 _songSpeed = speed;
                 GlobalVariables.State.SongSpeed = speed;
-
-                // QoL: a song started from Quickplay is a pick for the Profile control's Who
-                ProfilePicks.Commit(_songList, GlobalVariables.State.IsPractice,
-                    GlobalVariables.State.PlayingWithReplay);
 
                 GlobalVariables.Instance.LoadScene(SceneIndex.Gameplay);
                 return;

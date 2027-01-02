@@ -19,6 +19,9 @@ namespace YARG.Menu.Filters
         {
             _possibleValues.Clear();
 
+            // QoL: songs like the last ones played (its number is after the instruments', so the loop ends before it)
+            _possibleValues.Add(SortAttribute.Recommended);
+
             foreach (var sort in EnumExtensions<SortAttribute>.Values)
             {
                 if (sort == SortAttribute.Unspecified)

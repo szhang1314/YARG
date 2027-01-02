@@ -17,7 +17,6 @@ using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
 using YARG.Player;
 using YARG.Playlists;
-using YARG.Profiles;
 using YARG.Scores;
 using YARG.Settings;
 using YARG.Song;
@@ -54,6 +53,7 @@ namespace YARG.Menu.MusicLibrary
         private const int BACK_ID = 2;
         private const int RECOMMENDED_SONGS_ID = 3;
         private const int CREATE_NEW_PLAYLIST_ID = 4;
+        private const int SHOW_MORE_ID = 5;
 
         public static MusicLibraryMode LibraryMode;
 
@@ -163,12 +163,7 @@ namespace YARG.Menu.MusicLibrary
 
             SetRefreshIfNeeded();
 
-            // QoL Profile control: a pick, a play or a profile change since the list was built
-            ProfilePicks.Disarm();
-            if (_reloadState == MusicLibraryReloadState.None && ProfileViewIsStale())
-            {
-                _reloadState = MusicLibraryReloadState.Partial;
-            }
+            string recommendedBefore = _recommendedHistoryStamp;
 
             StemSettings.ApplySettings = SettingsManager.Settings.ApplyVolumesInMusicLibrary.Value;
             _previewDelay = 0;
@@ -210,6 +205,13 @@ namespace YARG.Menu.MusicLibrary
                 _hasSavedSelectionSnapshot = false;
             }
 
+            // QoL: a song was played since the recommendations were listed: they start again at the best one
+            if (ShowsRecommended && !_forceGoToCurrentlyPlaying && recommendedBefore != null &&
+                recommendedBefore != _recommendedHistoryStamp)
+            {
+                SelectFirstRecommended();
+            }
+
             if (_forceGoToCurrentlyPlaying && MenuState == MenuState.Library && !PlaylistMode)
             {
                 TrySelectCurrentSongPreferNaturalLocation(_forceGoToSong ?? _currentSong);
@@ -221,7 +223,12 @@ namespace YARG.Menu.MusicLibrary
             _reloadState = MusicLibraryReloadState.None;
 
             // Set proper text
-            UpdateSubHeader();
+            _subHeader.text = LibraryMode switch
+            {
+                MusicLibraryMode.QuickPlay => Localize.Key("Menu.Main.Options.Quickplay"),
+                MusicLibraryMode.Practice  => Localize.Key("Menu.Main.Options.Practice"),
+                _                          => throw new Exception("Unreachable.")
+            };
 
             // Set IsPractice as well
             GlobalVariables.State.IsPractice = LibraryMode == MusicLibraryMode.Practice;
@@ -303,7 +310,7 @@ namespace YARG.Menu.MusicLibrary
                 ? new NavigationScheme.Entry(MenuAction.Right, "Menu.MusicLibrary.MoveInPlaylist", MovePlaylistEntryDown)
                 : new NavigationScheme.Entry(MenuAction.Right, "Menu.MusicLibrary.SkipSection", GoToNextSection);
 
-            Navigator.Instance.PushScheme(new NavigationScheme(new()
+            var entries = new List<NavigationScheme.Entry>
             {
                 new NavigationScheme.Entry(MenuAction.Up, "Menu.Common.Up",
                     ctx =>
@@ -357,10 +364,12 @@ namespace YARG.Menu.MusicLibrary
                 new NavigationScheme.Entry(MenuAction.Blue, "Menu.MusicLibrary.Filters", OpenFilters),
                 new NavigationScheme.Entry(MenuAction.Orange, "Menu.MusicLibrary.MoreOptions",
                     OnOrangeHit, OnOrangeRelease),
-                new NavigationScheme.Entry(MenuAction.Select, "Menu.MusicLibrary.ProfileControl.Open",
-                    OpenProfileOverlay),
-            }, false));
+            };
 
+            // QoL: Select shows 30 more recommended songs while there are more
+            AddShowMoreEntry(entries);
+
+            Navigator.Instance.PushScheme(new NavigationScheme(entries, false));
         }
 
         protected override void OnSelectedIndexChanged()
@@ -431,7 +440,11 @@ namespace YARG.Menu.MusicLibrary
 
             if (!_sortedSongs.Any(section => section.Songs.Length > 0))
             {
-                list.Add(new SortHeaderViewType(Localize.Key("Menu.MusicLibrary.NoSongsMatchCriteria"), 0, null, Array.Empty<SongEntry>()));
+                // QoL: the Recommended sort says why it has nothing to list
+                if (_recommendedMessage != null) _totalSongCount = 0;
+                list.Add(new SortHeaderViewType(
+                    _recommendedMessage ?? Localize.Key("Menu.MusicLibrary.NoSongsMatchCriteria"),
+                    0, null, Array.Empty<SongEntry>()));
                 return list;
             }
 
@@ -466,8 +479,7 @@ namespace YARG.Menu.MusicLibrary
                 _primaryHeaderIndex += 1;
 
                 if (SettingsManager.Settings.LibrarySort < SortAttribute.Instrument &&
-                    SettingsManager.Settings.ShowRecommendedSongs.Value &&
-                    LibraryProfileView.Who == null)
+                    SettingsManager.Settings.ShowRecommendedSongs.Value)
                 {
                     if (_recommendedSongs != null)
                     {
@@ -497,7 +509,7 @@ namespace YARG.Menu.MusicLibrary
             }
 
             bool showSortHeaders = _sortedSongs.Length > 1 ||
-                YARG.Menu.Filters.FiltersMenu.ActiveFilterPredicate != null;
+                YARG.Menu.Filters.FiltersMenu.ActiveFilterPredicate != null || _recommendedHasNote;
 
             foreach (var (section, index) in _sortedSongs.Select((s, i) => (s, i)))
             {
@@ -595,6 +607,9 @@ namespace YARG.Menu.MusicLibrary
                     sortHeader.TotalStarsCount = sectionTotalStars;
                 }
             }
+
+            // QoL: the Recommended sort ends with "show 30 more" while its ranking goes on
+            AddShowMoreRow(list);
 
             _totalSongCount = songCount;
             CalculateCategoryHeaderIndices(list);
@@ -732,7 +747,7 @@ namespace YARG.Menu.MusicLibrary
                 SetNavigationScheme(true);
             }
 
-            UpdateProfileViewForNewData();
+            UpdateRecommended();
         }
 
         private async void StartPreview(double delay, CancellationTokenSource canceller)

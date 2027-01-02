@@ -110,6 +110,14 @@ namespace YARG.Helpers.Extensions
             // Split into a private method for readability
             possibleOptions.AddRange(ConditionalGameModeSettings(gameMode, dependencyNamesAndValues));
 
+            // QoL fork: the drum lane layout menu ("Configure" on the 4-lane, Pro and 5-lane highway rows of a
+            // control) has no way in. ProfileSidebar hides every row that is not listed here, so taking the three
+            // rows out of the list is all it needs; the menu, its prefab and the lists above are stock.
+            possibleOptions.RemoveAll(option => option.setting is
+                ProfileSettingStrings.CONFIGURE_FOUR_LANE_DRUMS_HIGHWAY or
+                ProfileSettingStrings.CONFIGURE_PRO_DRUMS_HIGHWAY or
+                ProfileSettingStrings.CONFIGURE_FIVE_LANE_DRUMS_HIGHWAY);
+
             return possibleOptions;
         }
 

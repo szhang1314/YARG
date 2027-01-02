@@ -10,7 +10,7 @@ namespace YARG.Song.Recommendations
     /// </summary>
     /// <remarks>
     /// <c>key_text</c>:
-    /// 1. strip a trailing generated-chart timestamp tag "HH:MM MM/DD" (then trim);
+    /// 1. strip the trailing tag of a generated chart, "(v/g/d) (HH:MM MM/DD)" or the older "HH:MM MM/DD" (then trim);
     /// 2. Unicode NFKD, drop combining marks (accents), lowercase;
     /// 3. "&amp;" becomes " and ";
     /// 4. every run of characters other than [0-9a-z] becomes one space;
@@ -18,7 +18,7 @@ namespace YARG.Song.Recommendations
     /// </remarks>
     public static class SongKey
     {
-        private static readonly Regex TimestampTag = new(@"\s+\d{1,2}:\d{2}\s+\d{1,2}/\d{1,2}\s*$",
+        private static readonly Regex TimestampTag = new(@"(?:\s*\([vgdbk](?:/[vgdbk])*\))?\s+\(?\d{1,2}:\d{2}\s+\d{1,2}/\d{1,2}\)?\s*$",
             RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
         private static readonly Regex NonAlphanumeric = new("[^0-9a-z]+",

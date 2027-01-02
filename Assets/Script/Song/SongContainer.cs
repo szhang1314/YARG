@@ -60,7 +60,14 @@ namespace YARG.Song
         ProKeys,
         Vocals,
         Harmony,
-        Band
+        Band,
+
+        /// <summary>
+        /// QoL: songs like the last ones played, best first (see MusicLibraryMenu.Recommended.cs). It has a
+        /// number of its own, far from the others: settings.json stores the sort as a number, so none of the
+        /// numbers above may move.
+        /// </summary>
+        Recommended = 1000
     }
 
     public readonly struct SongCategory
@@ -208,6 +215,8 @@ namespace YARG.Song
                 SortAttribute.Playable => GetPlayableSongs(),
                 SortAttribute.Stars => GetStars(),
                 SortAttribute.Random => GetRandomSort(),
+                // The songs to recommend from (and to search in): the list is made by the music library
+                SortAttribute.Recommended => _sortTitles,
 
                 SortAttribute.FiveFretGuitar => _sortInstruments[Instrument.FiveFretGuitar],
                 SortAttribute.FiveFretBass   => _sortInstruments[Instrument.FiveFretBass],

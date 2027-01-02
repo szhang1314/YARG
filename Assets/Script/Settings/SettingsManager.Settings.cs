@@ -93,12 +93,6 @@ namespace YARG.Settings
             /// <summary>Last global background shown (Global Background Mode: Sequential continues after it).</summary>
             public string LastGlobalBackground = null;
 
-            /// <summary>Quickplay's Profile control (QoL): who the library is shown for (a profile id; null = None).</summary>
-            public string LibraryProfileId = null;
-
-            /// <summary>Quickplay's Profile overlay view (QoL): AllSongs / Recommended / Played / NotPlayed.</summary>
-            public string LibraryProfileView = null;
-
             public SortAttribute LibrarySort = SortAttribute.Name;
             public SortAttribute PreviousLibrarySort = SortAttribute.Name;
 
@@ -152,9 +146,10 @@ namespace YARG.Settings
 
             public ToggleSetting ComboScoring { get; } = new(true, ComboScoringCallback);
 
-            public ToggleSetting DisableDefaultBackground  { get; } = new(false);
-            public ToggleSetting DisableGlobalBackgrounds  { get; } = new(false);
-            public ToggleSetting DisablePerSongBackgrounds { get; } = new(false);
+            // QoL fork: nothing is drawn behind the highway unless these are switched off (stock: all false)
+            public ToggleSetting DisableDefaultBackground  { get; } = new(true);
+            public ToggleSetting DisableGlobalBackgrounds  { get; } = new(true);
+            public ToggleSetting DisablePerSongBackgrounds { get; } = new(true);
             public ToggleSetting WaitForSongVideo          { get; } = new(true);
 
             public DropdownSetting<YARG.Venue.GlobalBackgroundMode> GlobalBackgroundMode { get; }
@@ -230,6 +225,16 @@ namespace YARG.Settings
 
             public ToggleSetting ShowFavoriteButton { get; } = new(true);
             public ToggleSetting ShowRecommendedSongs { get; } = new(true, ShowRecommendedSongsCallback);
+
+            /// <summary>
+            /// QoL: how many of the last songs played the library's Recommended sort goes by (the newest counts
+            /// most). See <see cref="YARG.Song.Recommendations.RecommendedRanking"/>.
+            /// </summary>
+            public IntSetting RecommendedFromLastSongs { get; } = new(
+                YARG.Song.Recommendations.RecommendedRanking.DEFAULT_SEEDS,
+                YARG.Song.Recommendations.RecommendedRanking.MIN_SEEDS,
+                YARG.Song.Recommendations.RecommendedRanking.MAX_SEEDS,
+                _ => MusicLibraryMenu.SetReload(MusicLibraryReloadState.Partial));
 
             public SliderSetting PlayAShowTimeout { get; } = new (10.0f, 1.0f, 30.0f);
             public ToggleSetting RequireAllDifficulties { get; } = new(true);

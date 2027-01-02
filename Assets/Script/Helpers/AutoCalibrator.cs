@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using YARG.Core.Logging;
+using YARG.Core.Game;
 using YARG.Settings;
 
 using YARG.Gameplay;
@@ -23,6 +23,7 @@ namespace YARG.Helpers
 
         private readonly List<double> _accuracyList = new();
         private readonly GameManager _gameManager;
+        private readonly YargProfile _profile;
 
         private int _calibration;
 
@@ -45,9 +46,29 @@ namespace YARG.Helpers
             : AutoVideoSetting.Value ? CalibrationType.VIDEO
                                        : CalibrationType.DISABLED;
 
-        public AutoCalibrator(GameManager gameManager)
+        // Every player has an AutoCalibrator, so in a band each one may only move their own number
+        private bool IsAlone =>
+            _gameManager.YargPlayers.Count(player => !player.SittingOut && !player.Profile.IsBot) <= 1;
+
+        // Whether the player's own number is the one that changes, and not the shared audio calibration
+        private bool MovesOwnNumber =>
+            IsCalibratingAudio && CalibrationRules.AutoMovesOwn(PlayerCalibration.Own(_profile), IsAlone);
+
+        private string CalibrationName =>
+            !IsCalibratingAudio ? "Video"
+            : MovesOwnNumber    ? _profile.Name
+                                : "Audio";
+
+        // The number as it is shown: a control's own number has a sign, since it comes on top of the audio calibration
+        private string CalibrationValue =>
+            !IsCalibratingAudio ? VideoCalibrationSetting.Value.ToString()
+            : MovesOwnNumber    ? CalibrationRules.Signed(PlayerCalibration.Own(_profile))
+                                : AudioCalibrationSetting.Value.ToString();
+
+        public AutoCalibrator(GameManager gameManager, YargProfile profile)
         {
             _gameManager = gameManager;
+            _profile = profile;
             AutoAudioSetting.OnChange += OnAutoCalibrateAudioChanged;
             AutoVideoSetting.OnChange += OnAutoCalibrateVideoChanged;
         }
@@ -85,7 +106,9 @@ namespace YARG.Helpers
             _accuracyList.Clear();
             if (IsCalibratingAudio)
             {
-                _calibration = AudioCalibrationSetting.Value;
+                _calibration = MovesOwnNumber
+                    ? PlayerCalibration.Own(_profile)
+                    : AudioCalibrationSetting.Value;
             }
             else if (IsCalibratingVideo)
             {
@@ -100,7 +123,8 @@ namespace YARG.Helpers
                 return;
             }
 
-            double accuracy = (_gameManager.InputTime - noteTime) * 1000;
+            // What the player's own offset already corrects is not an error
+            double accuracy = (_gameManager.InputTime - noteTime) * 1000 - _profile.InputCalibrationMilliseconds;
             _accuracyList.Add(accuracy);
 
             if (_accuracyList.Count < SAMPLE_SIZE)
@@ -118,8 +142,11 @@ namespace YARG.Helpers
             }
             else
             {
+                // The name before the step: a control whose own number lands on 0 is still the one that moved
+                string name = CalibrationName;
+                bool own = MovesOwnNumber;
                 ApplyAdjustment(adjustment);
-                NotifyCalibrationUpdated();
+                NotifyCalibrationUpdated(name, own ? CalibrationRules.Signed(_calibration) : _calibration.ToString());
             }
 
             _accuracyList.Clear();
@@ -127,27 +154,25 @@ namespace YARG.Helpers
 
         private void ApplyAdjustment(int adjustment)
         {
-            _calibration += adjustment;
             if (CalibrationMode == CalibrationType.AUDIO)
             {
-                AudioCalibrationSetting.Value = _calibration;
+                _calibration = PlayerCalibration.AutoAdjust(_profile, adjustment, IsAlone);
             } else if (CalibrationMode == CalibrationType.VIDEO)
             {
+                _calibration += adjustment;
                 VideoCalibrationSetting.Value = _calibration;
             }
             _gameManager.UpdateCalibration();
         }
 
-        private void NotifyCalibrationUpdated()
+        private void NotifyCalibrationUpdated(string name, string value)
         {
-            var type = IsCalibratingAudio ? "Audio" : "Video";
-            ToastManager.ToastMessage($"{type} calibration updated: {_calibration} ms");
+            ToastManager.ToastMessage($"{name} calibration updated: {value} ms");
         }
 
         private void NotifyCalibrationStable()
         {
-            var type = IsCalibratingAudio ? "Audio" : "Video";
-            ToastManager.ToastSuccess($"{type} calibration stable ({_calibration} ms)");
+            ToastManager.ToastSuccess($"{CalibrationName} calibration stable ({CalibrationValue} ms)");
         }
 
         // Removes hits near the edges of the hit window.  We find the "middle 50%" of the data (Q1 to Q3),
