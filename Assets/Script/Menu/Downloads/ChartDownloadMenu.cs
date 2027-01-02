@@ -44,6 +44,8 @@ namespace YARG.Menu.Downloads
 
         private const float ROW_HEIGHT = 70f;
         private const float CHIP_FONT_SIZE = 18f;
+        private const float QUEUE_TOP = 416f;
+        private const float PARTS_NOTE_HEIGHT = 50f;
 
         // Rich-text colours from the (skinned) menu palette
         private static string IN_LIBRARY_COLOR => QolColors.Hex(QolColors.Positive);
@@ -169,6 +171,9 @@ namespace YARG.Menu.Downloads
         private TextMeshProUGUI _supplementLabel;
         private SupplementPopup _supplementPopup;
         private TextMeshProUGUI _downloadState;
+        /// <summary>What the downloaded chart has, where that needs saying; the queue below makes room for it.</summary>
+        private TextMeshProUGUI _partsNote;
+        private RectTransform _queueArea;
         private ChartQueuePanel _queuePanel;
 
         private readonly Dictionary<string, Texture2D> _artCache = new();
@@ -874,7 +879,6 @@ namespace YARG.Menu.Downloads
             // Per-part difficulty
             _parts = QolText.Create("Parts", right, QolTextStyle.Body, TextAlignmentOptions.TopLeft, 19);
             _parts.rectTransform.TopStrip(210, 78, 25, 25);
-            _parts.textWrappingMode = TextWrappingModes.Normal;
 
             // Quickplay's difficulty rings under the "Difficulty" line (text list if the stock ring is missing)
             var ringsArea = QolLayout.Rect("Difficulty Rings", right);
@@ -897,12 +901,13 @@ namespace YARG.Menu.Downloads
                 () => Guard(OnDownloadButton), out _downloadLabel);
             ((RectTransform) _downloadButton.transform).TopLeft(25, 348, 250, 56);
 
-            // Hosts the game can't download from (and any chart's page), in the system browser
+            // The chart's page in the system browser, when the game can't download it or the download failed; also Show
+            // File and the Onyx steps of a finished download
             _browserButton = QolButton.Create("Open in Browser", right, QolColors.ButtonSecondary,
                 () => Guard(OnBrowserButton), out _browserLabel, 18);
             ((RectTransform) _browserButton.transform).TopLeft(285, 348, 200, 56);
 
-            // Download + Supplement (QoL): same slot as Open in Browser, which Encore charts never show
+            // Download + Supplement (QoL): same slot as Open in Browser; only one of them is shown
             _supplementButton = QolButton.Create("Download + Supplement", right, QolColors.ButtonSecondary,
                 () => Guard(OnSupplementButton), out _supplementLabel, 18);
             ((RectTransform) _supplementButton.transform).TopLeft(285, 348, 200, 56);
@@ -915,9 +920,15 @@ namespace YARG.Menu.Downloads
             _downloadState.rectTransform.TopStrip(344, 64, 500, 16);
             _downloadState.textWrappingMode = TextWrappingModes.Normal;
 
+            _partsNote = QolText.Create("Parts Note", right, QolTextStyle.Caption, TextAlignmentOptions.TopLeft, 17);
+            _partsNote.rectTransform.TopStrip(QUEUE_TOP - 6, PARTS_NOTE_HEIGHT, 25, 16);
+            _partsNote.enableAutoSizing = true;
+            _partsNote.fontSizeMin = 12f;
+            _partsNote.fontSizeMax = 17f;
+
             // The rest of the column
-            var queue = QolLayout.Rect("Queue", right).Fill(0, 416, 0, 0);
-            _queuePanel = ChartQueuePanel.Create(queue, Guard);
+            _queueArea = QolLayout.Rect("Queue", right).Fill(0, QUEUE_TOP, 0, 0);
+            _queuePanel = ChartQueuePanel.Create(_queueArea, Guard);
             _queuePanel.Selected += OnQueueSelected;
         }
 
@@ -1294,6 +1305,13 @@ namespace YARG.Menu.Downloads
                 sb.Append(Plain(chart.Charter)).Append("   |   ");
             }
             sb.Append(ChartNaming.FormatLength(chart.LengthMs));
+
+            var job = ChartDownloadQueue.Find(chart);
+            string letters = PartsToShow(chart, job).Letters;
+            if (letters.Length > 0)
+            {
+                sb.Append("   |   ").Append(letters);
+            }
             if (!chart.CanDownload)
             {
                 sb.Append("   |   <alpha=#AA>").Append(Localize.Key(KEY + "BrowserOnly")).Append("<alpha=#FF>");
@@ -1304,7 +1322,6 @@ namespace YARG.Menu.Downloads
             }
             row.Sub.text = sb.ToString();
 
-            var job = ChartDownloadQueue.Find(chart);
             float progress = 0f;
             string status = string.Empty;
             string action = null;
@@ -1441,12 +1458,13 @@ namespace YARG.Menu.Downloads
             AppendLibraryMark(sb, chart);
             _info.text = sb.ToString();
 
-            if (_rings.Available && chart.Parts.Count > 0)
+            var shown = PartsToShow(chart, ChartDownloadQueue.Find(chart));
+            if (_rings.Available && shown.Parts.Count > 0)
             {
                 // Rings for what Quickplay shows; GHL parts (no ring there either) stay as text on the heading line
                 _ringsArea.SetActive(true);
-                var extra = _rings.Show(chart);
-                var sb2 = new StringBuilder("<b>").Append(Localize.Key(KEY + "Difficulty")).Append("</b>");
+                var extra = _rings.Show(shown.Parts);
+                var sb2 = new StringBuilder(PartsHeading(shown));
                 foreach (var part in extra)
                 {
                     sb2.Append("<alpha=#AA>   ").Append(Localize.Key(KEY + "PartName." + part.Part)).Append(": ")
@@ -1457,28 +1475,45 @@ namespace YARG.Menu.Downloads
             else
             {
                 _ringsArea.SetActive(false);
-                _parts.text = FormatParts(chart);
+                _parts.text = FormatParts(shown);
             }
 
             ScheduleArt(chart);
             UpdateDownloadButton();
         }
 
-        private static string FormatParts(RemoteChart chart)
+        /// <summary>
+        /// The parts of a chart, from who knows best: counted in the downloaded file, else found by the game in the
+        /// library, else the listing.
+        /// </summary>
+        private ChartPartsText PartsToShow(RemoteChart chart, ChartDownloadJob job)
+        {
+            if (job?.Found != null) return ChartPartsText.Downloaded(job);
+            return _library.FindSong(chart) is { } song ? ChartPartsText.InLibrary(song) : ChartPartsText.Listing(chart);
+        }
+
+        /// <summary>"Difficulty", and where the parts below it come from. One line: the rings are right under it.</summary>
+        private static string PartsHeading(ChartPartsText shown)
+        {
+            return "<b>" + Localize.Key(KEY + "Difficulty") + "</b>   <size=85%><alpha=#99>" + shown.Origin +
+                "<alpha=#FF></size>";
+        }
+
+        private static string FormatParts(ChartPartsText shown)
         {
             var sb = new StringBuilder();
-            sb.Append("<b>").Append(Localize.Key(KEY + "Difficulty")).Append("</b>");
-
-            if (chart.Parts.Count == 0)
+            if (shown.Parts.Count == 0)
             {
-                sb.Append("\n<alpha=#99>").Append(Localize.Key(KEY + "NoParts"));
+                sb.Append("<b>").Append(Localize.Key(KEY + "Difficulty")).Append("</b>\n<alpha=#99>").Append(shown.Empty);
                 return sb.ToString();
             }
 
+            sb.Append(PartsHeading(shown));
+
             // Three columns
-            for (int i = 0; i < chart.Parts.Count; i++)
+            for (int i = 0; i < shown.Parts.Count; i++)
             {
-                var part = chart.Parts[i];
+                var part = shown.Parts[i];
                 int column = i % 3;
                 if (column == 0) sb.Append('\n');
                 sb.Append("<pos=").Append(column * 33).Append("%>");
@@ -1515,9 +1550,10 @@ namespace YARG.Menu.Downloads
 
             _downloadButton.interactable = chart != null;
 
+            // A chart the game can download doesn't need its page: the slot belongs to Download + Supplement, unless the
+            // download failed
             bool hasPage = chart != null && RhythmVerseLinks.IsWebUrl(chart.BrowserUrl);
-            _browserButton.gameObject.SetActive(hasPage && !(job is { State: ChartDownloadState.Done } &&
-                DoneStatus(job) != null));
+            _browserButton.gameObject.SetActive(hasPage && job is { State: ChartDownloadState.Failed });
             _browserLabel.text = Localize.Key(KEY + "OpenInBrowser");
 
             string label;
@@ -1607,6 +1643,11 @@ namespace YARG.Menu.Downloads
 
             UpdateSupplementButton(chart, job, ref state);
             _downloadState.text = state;
+
+            string note = ChartPartsText.Note(job);
+            _partsNote.text = note;
+            _partsNote.gameObject.SetActive(note.Length > 0);
+            _queueArea.offsetMax = new Vector2(0f, -(QUEUE_TOP + (note.Length > 0 ? PARTS_NOTE_HEIGHT : 0f)));
         }
 
         #endregion
@@ -1851,8 +1892,9 @@ namespace YARG.Menu.Downloads
         private void UpdateSupplementButton(RemoteChart chart, ChartDownloadJob job, ref string state)
         {
             bool done = job is { IsPlayable: true };
+            // Once downloaded, only for what the generator can work on (no Rock Band packages, no packs)
             bool visible = chart != null && chart.CanDownload && !_browserButton.gameObject.activeSelf &&
-                job is not { IsPending: true } && (job is not { State: ChartDownloadState.Done } || done);
+                job is not { IsPending: true } && (job is not { State: ChartDownloadState.Done } || job.CanSupplement);
             _supplementButton.gameObject.SetActive(visible);
             if (!visible) return;
 

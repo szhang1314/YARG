@@ -205,6 +205,9 @@ namespace YARG.Downloads
                         Year               = Str(item, "year"),
                         AlbumArtId         = IsMd5(art) ? art.ToLowerInvariant() : string.Empty,
                         Parts              = parts,
+                        PartsOrigin        = notes?["instruments"] is JArray
+                            ? ChartPartsOrigin.Counted
+                            : ChartPartsOrigin.Listed,
                         LengthMs           = Long(item, "song_length"),
                         DiffGuitar         = PartDifficulty(item, notes, "guitar"),
                         DiffBass           = PartDifficulty(item, notes, "bass"),
@@ -260,7 +263,8 @@ namespace YARG.Downloads
 
         /// <summary>
         /// The part's difficulty, or -1 when the chart lacks it. Encore also scans the notes themselves
-        /// (notesData), and that decides which parts there are; a part without a stated difficulty gets 0.
+        /// (notesData), and that decides which parts there are: one needs <see cref="ChartPartsCheck.ENOUGH"/> notes,
+        /// as a few stray ones are often left behind. A part without a stated difficulty gets 0.
         /// </summary>
         private static int PartDifficulty(JObject item, JObject notes, string part)
         {
@@ -271,7 +275,7 @@ namespace YARG.Downloads
             {
                 foreach (var token in instruments)
                 {
-                    if (token.ToString() == instrument) return true;
+                    if (token.ToString() == instrument) return Enough(notes, instrument);
                 }
                 return false;
             }
@@ -283,6 +287,24 @@ namespace YARG.Downloads
                 _            => Has(part.Replace("_", string.Empty)),
             };
             return charted ? Math.Max(stated, 0) : -1;
+        }
+
+        /// <summary>Whether the instrument's fullest difficulty has enough notes; true when Encore gives no count.</summary>
+        private static bool Enough(JObject notes, string instrument)
+        {
+            long? most = null;
+            if (notes["noteCounts"] is JArray counts)
+            {
+                foreach (var token in counts)
+                {
+                    if (token is JObject entry && Str(entry, "instrument") == instrument &&
+                        Long(entry, "count") is { } count)
+                    {
+                        most = Math.Max(most ?? 0, count);
+                    }
+                }
+            }
+            return most is null or >= ChartPartsCheck.ENOUGH;
         }
 
         private static string Str(JObject obj, string key)

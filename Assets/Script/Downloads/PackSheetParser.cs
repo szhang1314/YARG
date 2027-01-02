@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
+using Newtonsoft.Json;
 
 namespace YARG.Downloads
 {
@@ -13,6 +14,13 @@ namespace YARG.Downloads
         /// <summary>Context from the same row or its column heading, e.g. "June 2018" or "Extra Content".</summary>
         public string Detail = string.Empty;
         public string Url = string.Empty;
+
+        /// <summary>
+        /// What the sheet says about the parts, e.g. "Guitar &amp; Drums" of "Alt Quest [Guitar &amp; Drums]", or null. Taken
+        /// from the name, so a list saved by an older version has it too.
+        /// </summary>
+        [JsonIgnore]
+        public string PartsNote => PackSheetParser.PartsNote(Name);
     }
 
     /// <summary>A section (a big heading on the sheet) and its links.</summary>
@@ -70,6 +78,7 @@ namespace YARG.Downloads
         private static readonly Regex Tag = new(@"<[^>]+>", RegexOptions.Compiled);
         private static readonly Regex LineBreak = new(@"<br\s*/?>", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex Spaces = new(@"\s+", RegexOptions.Compiled);
+        private static readonly Regex EndNote = new(@"\[([^\]]+)\]\s*$", RegexOptions.Compiled);
         private static readonly Regex TabItem = new(@"items\.push\(\{name:\s*""((?:[^""\\]|\\.)*)"",[^}]*?gid:\s*""(\d+)""",
             RegexOptions.Compiled);
 
@@ -201,6 +210,13 @@ namespace YARG.Downloads
             }
 
             return sections;
+        }
+
+        /// <summary>The note in square brackets that ends a pack's name, or null. On the sheet it always is about the parts.</summary>
+        public static string PartsNote(string name)
+        {
+            var match = EndNote.Match(name ?? string.Empty);
+            return match.Success ? match.Groups[1].Value.Trim() : null;
         }
 
         /// <summary>Drops links already listed in an earlier loose section (every tab repeats the same tips).</summary>
