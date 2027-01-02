@@ -174,7 +174,7 @@ namespace YARG.Menu.Main
             RemotePlayDialog.Open();
         }
 
-        /// <summary>QoL: Players, which is the Controls screen (the stock profile list under the kit header).</summary>
+        /// <summary>QoL: Controls, the Controls screen (the stock profile list under the kit header).</summary>
         public void Profiles()
         {
             YARG.Menu.ProfileList.ControlsScreen.Open();

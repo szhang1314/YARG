@@ -129,7 +129,7 @@
             "ControlRow": "{0}  ·  {1}  ·  own: {2} ms",
             "SoundHelp": "For new speakers, a TV or Bluetooth: the sound comes out later for everybody.\nTap along on any instrument. Every control moves by the same amount.",
             "ControlHelp": "For an instrument that feels early or late while the others are fine.\nTap along on {0}. Only its own number changes, on top of the sound.",
-            "MicrophoneHelp": "A microphone has nothing to tap on, so there is no test for it.\nIts number can be typed: Players → Controls → {0} → Input Calibration.",
+            "MicrophoneHelp": "A microphone has nothing to tap on, so there is no test for it.\nIts number can be typed: Controls → {0} → Input Calibration.",
             "Picture": "The picture, for everybody: {0} ms (no test: Settings → Video Calibration)",
             "NotConnected": "Not connected now: {0}",
             "WaitSound": "The sound, for everybody\nTap along with the ticks, on any instrument.\nOne tap starts them.",
@@ -302,8 +302,8 @@
             "SitOut": "Sit Out",
 			"Disconnect" : "Disconnect",
             "Done": "Done",
-            "WarningPlayerNoInputDevice" : "This player has no input device assigned! Assign one in Players → Controls.",
-            "WarningVocalistNoMicrophone" : "This vocalist has no microphone assigned! Assign one in Players → Controls."
+            "WarningPlayerNoInputDevice" : "This player has no input device assigned! Assign one in Controls.",
+            "WarningVocalistNoMicrophone" : "This vocalist has no microphone assigned! Assign one in Controls."
         },
         "History": {
             "Name": "History",
@@ -325,7 +325,7 @@
             "Options": {
                 "Quickplay": "Quickplay",
                 "Practice": "Practice",
-                "Profiles": "Players",
+                "Profiles": "Controls",
                 "History": "History",
                 "Settings": "Settings",
                 "Credits": "Credits",
@@ -342,7 +342,7 @@
             "SongPractice": "Song Practice",
             "SongPracticeAbout": "Practice a song from your library: pick a section, slow it down, and loop it until it sticks.\n\nThis is YARG's practice mode.",
             "PitchPractice": "Pitch Practice",
-            "PitchPracticeAbout": "Sing along with target notes and see how close your pitch is, live, on a vocal lane.\n\nNeeds a control with a microphone (Players → Controls).",
+            "PitchPracticeAbout": "Sing along with target notes and see how close your pitch is, live, on a vocal lane.\n\nNeeds a control with a microphone (Controls).",
             "Improvement": "Improvement",
             "ImprovementAbout": "See how your practiced sections improve over your attempts: each section's hit % from your first tries to now, and the weakest sections to work on.\n\nEverybody's practice counts together. Choose a song."
         },
@@ -584,7 +584,7 @@
                 "ReferenceTone": "Reference Tone"
             },
             "NoSinger": "None",
-            "NoMicrophone": "No active control has a microphone. Add a control and bind a microphone in Players → Controls, then come back.",
+            "NoMicrophone": "No active control has a microphone. Add a control and bind a microphone in Controls, then come back.",
             "DifficultyWindow": "{0}  <size=70%><alpha=#99>(band ±{1:0.00}, full ±{2:0.00} st)",
             "Seconds": "{0:0.0} s",
             "Exercises": {
@@ -715,7 +715,7 @@
                 }
             },
             "Back": "BACK",
-            "NoPlayersConnected": "No players connected! Go to Players → Controls to connect a player.",
+            "NoPlayersConnected": "No players connected! Go to Controls to connect a player.",
             "Play": "Play Song",
             "PlayHoldAddToSet": "<align=left>Play Song<br><size=67%>(Hold) Add To Setlist</size></align>",
             "AddHoldStartSet": "<align=left>Add to Setlist<br><size=67%>(Hold) Start The Set</size></align>",

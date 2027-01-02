@@ -96,6 +96,19 @@ These QoL changes avoid touching `.unity`/`.prefab` files where possible.
 
 ## Changelog
 
+### qol/controls-default-background (based on master, 2027-01-02)
+
+Two things the player asked for after the first start of the build with the play fixes.
+
+- **The main menu says Controls.** The entry that opens the Controls screen was called *Players*, from the time when
+  it had two tabs. The screen's header reads *Controls* alone, and the hints that said "Players → Controls" say
+  "Controls" (`Menu.Main.Options.Profiles` and six hints in `en-US.json`, `ControlsScreen.cs`).
+- **YARG's own default background is behind the highway, not black.** "No background during a song" meant the ones that
+  distract: a song's own picture, video or venue, and the files of the venue folder. Those two stay off by default
+  (*Disable Per-Song Backgrounds*, *Disable Global Backgrounds*); *Disable Default Background* is off again, so every song
+  gets the default venue (`SettingsManager.Settings.cs`). The player's settings.json was set the same way (copy:
+  `settings.json.before-default-background`). Settings > General > Venues/Backgrounds changes any of the three.
+
 ### qol/add-songs-real-parts (based on qol/add-songs-parts, 2027-01-02)
 
 **Add Songs says which parts a chart has, who says so, and counts them after the download.** An audit of the sources
@@ -204,7 +217,8 @@ press raised an error (18 of them in the first log).
 
 Files: `Menu/ScoreScreen/ScoreScreenMenu.cs`, `Menu/Persistent/DialogManager.cs`, `en-US.json`.
 
-**B) Nothing is drawn behind the highway.** What could be there, all loaded in one place for Quickplay, practice and
+**B) Nothing is drawn behind the highway** (changed on 2027-01-02, see qol/controls-default-background above: the default
+background is shown again, only a song's own and the venue folder's stay off)**.** What could be there, all loaded in one place for Quickplay, practice and
 replays (`VenueLoader.GetVenue`): the song's own background (a `bg.yarground` venue; a video named in song.ini or called
 `bg`, `background` or `video` `.mp4/.mov/.webm`; an image `bg` or `background` `.png/.jpg`), a file from the venue folder,
 and YARG's default venue, which every other song got. Stock has a switch for each of the three; they are now ON by

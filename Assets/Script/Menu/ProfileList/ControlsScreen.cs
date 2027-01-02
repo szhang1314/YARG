@@ -8,9 +8,9 @@ using YARG.Menu.QolKit;
 namespace YARG.Menu.ProfileList
 {
     /// <summary>
-    /// Main menu → Players: the Controls screen, which is the stock Profiles list (controllers, microphones,
+    /// Main menu → Controls: the Controls screen, which is the stock Profiles list (controllers, microphones,
     /// their settings). It gets the kit header at runtime in place of its own (the prefab stays stock), reading
-    /// "Players" above "Controls" as the hints elsewhere name it ("Players → Controls").
+    /// "Controls", as the main menu and the hints elsewhere name it.
     /// </summary>
     public static class ControlsScreen
     {
@@ -40,7 +40,7 @@ namespace YARG.Menu.ProfileList
                 if (stockHeader != null) stockHeader.gameObject.SetActive(false);
 
                 var header = QolHeader.Create(transform);
-                header.SetTitle(Localize.Key("Menu.ProfileList.Name"), Localize.Key("Menu.Main.Options.Profiles"));
+                header.SetTitle(Localize.Key("Menu.ProfileList.Name"));
                 header.Back = Back;
             }
 
