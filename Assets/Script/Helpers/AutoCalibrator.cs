@@ -46,17 +46,24 @@ namespace YARG.Helpers
             : AutoVideoSetting.Value ? CalibrationType.VIDEO
                                        : CalibrationType.DISABLED;
 
-        // A control with a number of its own is calibrated by itself; the others share the audio calibration
+        // Every player has an AutoCalibrator, so in a band each one may only move their own number
+        private bool IsAlone =>
+            _gameManager.YargPlayers.Count(player => !player.SittingOut && !player.Profile.IsBot) <= 1;
+
+        // Whether the player's own number is the one that changes, and not the shared audio calibration
+        private bool MovesOwnNumber =>
+            IsCalibratingAudio && CalibrationRules.AutoMovesOwn(PlayerCalibration.Own(_profile), IsAlone);
+
         private string CalibrationName =>
-            !IsCalibratingAudio                          ? "Video"
-            : PlayerCalibration.HasOwnNumber(_profile) ? _profile.Name
-                                                       : "Audio";
+            !IsCalibratingAudio ? "Video"
+            : MovesOwnNumber    ? _profile.Name
+                                : "Audio";
 
         // The number as it is shown: a control's own number has a sign, since it comes on top of the audio calibration
         private string CalibrationValue =>
-            !IsCalibratingAudio                          ? VideoCalibrationSetting.Value.ToString()
-            : PlayerCalibration.HasOwnNumber(_profile) ? CalibrationRules.Signed(PlayerCalibration.Own(_profile))
-                                                       : AudioCalibrationSetting.Value.ToString();
+            !IsCalibratingAudio ? VideoCalibrationSetting.Value.ToString()
+            : MovesOwnNumber    ? CalibrationRules.Signed(PlayerCalibration.Own(_profile))
+                                : AudioCalibrationSetting.Value.ToString();
 
         public AutoCalibrator(GameManager gameManager, YargProfile profile)
         {
@@ -99,7 +106,7 @@ namespace YARG.Helpers
             _accuracyList.Clear();
             if (IsCalibratingAudio)
             {
-                _calibration = PlayerCalibration.HasOwnNumber(_profile)
+                _calibration = MovesOwnNumber
                     ? PlayerCalibration.Own(_profile)
                     : AudioCalibrationSetting.Value;
             }
@@ -137,7 +144,7 @@ namespace YARG.Helpers
             {
                 // The name before the step: a control whose own number lands on 0 is still the one that moved
                 string name = CalibrationName;
-                bool own = IsCalibratingAudio && PlayerCalibration.HasOwnNumber(_profile);
+                bool own = MovesOwnNumber;
                 ApplyAdjustment(adjustment);
                 NotifyCalibrationUpdated(name, own ? CalibrationRules.Signed(_calibration) : _calibration.ToString());
             }
@@ -149,7 +156,7 @@ namespace YARG.Helpers
         {
             if (CalibrationMode == CalibrationType.AUDIO)
             {
-                _calibration = PlayerCalibration.AutoAdjust(_profile, adjustment);
+                _calibration = PlayerCalibration.AutoAdjust(_profile, adjustment, IsAlone);
             } else if (CalibrationMode == CalibrationType.VIDEO)
             {
                 _calibration += adjustment;

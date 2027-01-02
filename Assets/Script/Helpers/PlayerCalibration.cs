@@ -59,8 +59,9 @@ namespace YARG.Helpers
         /// Auto calibration: moves the timing of the player it listened to by the given amount, and nobody else's
         /// (<see cref="CalibrationRules.AutoStep"/>).
         /// </summary>
-        /// <returns>The number that moved: the control's own if it has one, else the sound.</returns>
-        public static int AutoAdjust(YargProfile profile, int changeMs)
+        /// <param name="alone">Whether nobody else plays this song (bots do not count).</param>
+        /// <returns>The number that moved: the control's own, or the sound for a lone player without one.</returns>
+        public static int AutoAdjust(YargProfile profile, int changeMs, bool alone)
         {
             // Every control there is, connected or not: one that is not playing now must stay where it is as well
             var profiles = new List<YargProfile>(PlayerContainer.Profiles);
@@ -78,8 +79,8 @@ namespace YARG.Helpers
                 owns[i] = profiles[i].InputCalibrationMilliseconds;
             }
 
-            bool hadOwnNumber = owns[player] != 0;
-            int sound = CalibrationRules.AutoStep(changeMs, Sound, owns, player);
+            bool movesOwn = CalibrationRules.AutoMovesOwn(owns[player], alone);
+            int sound = CalibrationRules.AutoStep(changeMs, Sound, owns, player, alone);
 
             SettingsManager.Settings.AudioCalibration.Value = sound;
             for (int i = 0; i < owns.Length; i++)
@@ -87,7 +88,7 @@ namespace YARG.Helpers
                 profiles[i].InputCalibrationMilliseconds = owns[i];
             }
 
-            return hadOwnNumber ? (int) owns[player] : sound;
+            return movesOwn ? (int) owns[player] : sound;
         }
     }
 }

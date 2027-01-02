@@ -57,17 +57,21 @@ namespace YARG.Helpers
         /// Auto calibration during a song: the timing of the one player it listened to moves by
         /// <paramref name="changeMs"/>, and nobody else's.
         /// <para>
-        /// A control with a number of its own (not 0) takes the change there. One without follows the sound, so the
-        /// sound moves, and with it every other control that follows it; the controls that do have a number of their
+        /// In a band the change always goes into the player's own number. Everybody in the song is listened to, so if
+        /// those at 0 moved the sound instead, they would pull each other's timing back and forth.
+        /// </para>
+        /// <para>
+        /// A player who is alone and has no own number (0) moves the sound; the controls that do have a number of their
         /// own are moved the other way, which keeps them exactly where they were.
         /// </para>
         /// </summary>
         /// <param name="owns">The own number of every control; changed in place.</param>
         /// <param name="player">The index in <paramref name="owns"/> of the control that played.</param>
+        /// <param name="alone">Whether nobody else plays this song (bots do not count).</param>
         /// <returns>The shared number afterwards.</returns>
-        public static int AutoStep(int changeMs, int sound, long[] owns, int player)
+        public static int AutoStep(int changeMs, int sound, long[] owns, int player, bool alone)
         {
-            if (owns[player] != 0)
+            if (AutoMovesOwn(owns[player], alone))
             {
                 owns[player] += changeMs;
                 return sound;
@@ -83,6 +87,11 @@ namespace YARG.Helpers
 
             return sound + changeMs;
         }
+
+        /// <summary>
+        /// Whether auto calibration changes the player's own number (else the sound).
+        /// </summary>
+        public static bool AutoMovesOwn(long own, bool alone) => own != 0 || !alone;
 
         /// <summary>
         /// How late a series of taps is behind the ticks.

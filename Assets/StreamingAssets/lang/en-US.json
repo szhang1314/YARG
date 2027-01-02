@@ -2037,7 +2037,7 @@
             "AutoCalibrateAudio": {
                 "Name": "Auto Calibrate Audio",
                 "PauseName": "Auto Calibrate Audio",
-                "Description": "While you play, moves your timing by how early or late you hit. A control with its own number (Input Calibration) gets the change there; one without moves Audio Calibration, and the controls that have their own number stay where they are. Scores are not saved while it is on."
+                "Description": "While you play, moves your timing by how early or late you hit. With others in the song, or when your control already has its own number (Input Calibration), only that number changes. Alone and without one, Audio Calibration changes, and the controls that have their own number stay where they are. Scores are not saved while it is on."
             },
             "AutoCalibrateVideo": {
                 "Name": "Auto Calibrate Video",

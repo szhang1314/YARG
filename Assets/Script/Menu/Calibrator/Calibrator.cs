@@ -105,6 +105,9 @@ namespace YARG.Menu.Calibrator
             StopListening();
             ClearNavigation();
             _mixer?.Dispose();
+
+            // The test switches whammy off; give it back when the scene goes away in the middle of one
+            SettingsManager.Settings.UseWhammyFx.Value = _wasWhammyEnabled;
         }
 
         private void OnMenuInput(YargPlayer player, ref GameInput input)

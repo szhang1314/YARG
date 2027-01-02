@@ -114,7 +114,7 @@ press raised an error (18 of them in the first log).
   GitHub in the main menu's welcome text.
 - Left as they are: History's **Analyze** (Yellow; it only writes its result to the log), the "Replays Are In Beta"
   notice, the Discord / Twitter / GitHub buttons of the main menu, Discord Rich Presence (General > Other), and the
-  downloads of source icons and the genre list from YARG's GitHub (nothing is sent there). Unity's own crash and usage
+  downloads of source icons, the genre list and the list of contributors from YARG's GitHub (nothing is sent there). Unity's own crash and usage
   reporting is off in the project settings.
 
 Files: `Menu/ScoreScreen/ScoreScreenMenu.cs`, `Menu/Persistent/DialogManager.cs`, `en-US.json`.
@@ -177,16 +177,16 @@ The calibrator (Settings > General > Calibration > Open Calibrator):
   the microphone also hears the ticks from the speakers, so it needs trying with a real one.)
 - While it listens, any button is a tap, so there is no Back: without a tap it returns to the list after 20 seconds.
   The result screen names the number that changed, with its old value, and how many taps were counted.
-- **Auto Calibrate Audio** (pause menu) follows the same idea, as the drum rule of qol/drum-calibration did: it moves
-  the player it listened to and nobody else. A control with its own number (not 0) takes the change there. One at 0
-  follows the sound, so the sound moves, and the controls that have their own number are moved the other way and stay
-  where they were.
+- **Auto Calibrate Audio** (pause menu) listens to every player on a highway. With more than one person in the song,
+  each one's change goes into their own number and the sound stays, so nobody moves anybody else. Alone, a control that
+  has its own number gets the change there; alone and at 0, the sound moves, and the controls that have their own number
+  are moved the other way and stay where they were (other controls at 0 follow the sound).
 - The tap count is now read better: several presses of one tap (a fret and the strum, a button bound for the menu and
   for the game) count once; taps ahead of the tick give a negative number instead of a positive one; delays over 375 ms
   are no longer folded back (stock read 450 ms as 300).
 
 Checked without a person: `tools/calibration-tests` (`dotnet run`, plain .NET 8, it compiles `CalibrationRules.cs`
-itself): 248 checks of the rule, of auto calibration in a band of four, and of the tap count, which gives stock's number
+itself): 277 checks of the rule, of auto calibration alone and in a band of four, and of the tap count, which gives stock's number
 in all 48 series where stock was right. Nobody has played the calibrator on a real instrument yet. To try:
 
 1. Settings > General > Calibration > Open Calibrator. The list shows *The sound, for everybody: 198 ms* and a row for

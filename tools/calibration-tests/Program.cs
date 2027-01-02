@@ -122,15 +122,15 @@ namespace YARG.CalibrationTests
 
             {
                 var owns = (long[]) before.Clone();
-                int after = CalibrationRules.AutoStep(9, sound, owns, player: 1);
+                int after = CalibrationRules.AutoStep(9, sound, owns, player: 1, alone: true);
                 Check(after == sound, "a control with its own number: the sound stays");
                 Check(owns[1] == 44, "a control with its own number takes the change");
                 Check(owns[0] == 0 && owns[2] == 0 && owns[3] == -12, "and nobody else is touched");
             }
             {
                 var owns = (long[]) before.Clone();
-                int after = CalibrationRules.AutoStep(9, sound, owns, player: 0);
-                Check(after == 207, "a control that follows the sound: the sound takes the change");
+                int after = CalibrationRules.AutoStep(9, sound, owns, player: 0, alone: true);
+                Check(after == 207, "alone, a control that follows the sound: the sound takes the change");
                 Check(after + owns[0] == sound + before[0] + 9, "the player moves by the change");
                 Check(after + owns[2] == sound + before[2] + 9, "another control that follows the sound moves along");
                 Check(after + owns[1] == sound + before[1], "the kit stays exactly where it was");
@@ -138,16 +138,28 @@ namespace YARG.CalibrationTests
             }
             {
                 var owns = (long[]) before.Clone();
-                int after = CalibrationRules.AutoStep(-7, sound, owns, player: 2);
+                int after = CalibrationRules.AutoStep(-7, sound, owns, player: 2, alone: true);
                 Check(after == 191 && owns[1] == 42 && owns[3] == -5, "the same the other way round");
             }
             {
                 // A step that brings an own number to 0: from then on the control follows the sound
                 long[] owns = { 0, 5 };
-                int after = CalibrationRules.AutoStep(-5, sound, owns, player: 1);
+                int after = CalibrationRules.AutoStep(-5, sound, owns, player: 1, alone: true);
                 Check(after == sound && owns[1] == 0, "an own number can come back to 0");
-                after = CalibrationRules.AutoStep(4, after, owns, player: 1);
+                after = CalibrationRules.AutoStep(4, after, owns, player: 1, alone: true);
                 Check(after == 202 && owns[1] == 0, "and at 0 it moves the sound");
+            }
+
+            // In a band everybody is listened to: a change may reach nobody but the player it was measured on
+            for (int player = 0; player < before.Length; player++)
+            {
+                var owns = (long[]) before.Clone();
+                int after = CalibrationRules.AutoStep(9, sound, owns, player, alone: false);
+                for (int other = 0; other < before.Length; other++)
+                {
+                    long moved = after + owns[other] - (sound + before[other]);
+                    Check(moved == (other == player ? 9 : 0), $"band, player {player} changes: player {other} moved {moved}");
+                }
             }
         }
 
@@ -155,10 +167,11 @@ namespace YARG.CalibrationTests
         {
             Section("Auto calibration: a band settles, everybody on their own right value");
 
-            // The right timing of each control (sound + own), and where they start: the speakers changed by 60
-            int[] right = { 258, 293, 258, 246 };
+            // The right timing of each control (sound + own), and where they start. The two guitars both start at 0 and
+            // need different numbers: with one shared number between them they would never settle
+            int[] right = { 228, 293, 258, 246 };
             long[] owns = { 0, 35, 0, -12 };
-            int sound = 198;
+            const int sound = 198;
 
             // AutoCalibrator applies half of the measured error every 20 notes; the players take turns
             for (int round = 0; round < 12; round++)
@@ -172,7 +185,8 @@ namespace YARG.CalibrationTests
                         continue;
                     }
 
-                    sound = CalibrationRules.AutoStep(step, sound, owns, player);
+                    int after = CalibrationRules.AutoStep(step, sound, owns, player, alone: false);
+                    Check(after == sound, $"round {round}, player {player}: the sound stays");
                 }
             }
 
@@ -182,9 +196,6 @@ namespace YARG.CalibrationTests
                 Check(Math.Abs(error) <= 5, $"player {player} is within 5 ms of right (off by {error})");
             }
 
-            Check(Math.Abs(sound - 258) <= 5, $"the sound ended at the new speakers' value ({sound})");
-            Check(Math.Abs(owns[1] - 35) <= 10 && Math.Abs(owns[3] + 12) <= 10,
-                $"own numbers stayed close to what they were ({owns[1]}, {owns[3]})");
         }
 
         // ---------------------------------------------------------------------------------------------------------
