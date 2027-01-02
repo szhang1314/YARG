@@ -3,7 +3,7 @@ using TMPro;
 using YARG.Localization;
 using YARG.Menu.MusicLibrary;
 using YARG.Menu.PitchPractice;
-using YARG.Menu.Profiles;
+using YARG.Menu.PracticeImprovement;
 using YARG.Menu.QolKit;
 
 namespace YARG.Menu.Main
@@ -63,7 +63,7 @@ namespace YARG.Menu.Main
 
             Add("SongPractice", OpenSongPractice);
             Add("PitchPractice", PitchPracticeMenu.Open);
-            Add("Improvement", () => ImprovementMenu.Open(null));
+            Add("Improvement", ImprovementMenu.Open);
 
             SelectRow(select);
             OnSelectionChanged();

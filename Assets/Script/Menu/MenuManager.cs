@@ -19,7 +19,6 @@ namespace YARG.Menu
             History,
             // Built in code, registered with RegisterMenu (no prefab)
             Downloads,
-            Profiles,
             Improvement,
             PracticeHub,
         }
@@ -147,44 +146,6 @@ namespace YARG.Menu
             {
                 throw new InvalidOperationException($"Failed to open menu {newMenuEnum}.");
             }
-        }
-
-        /// <summary>
-        /// Closes every menu above the main menu and shows it (QoL: the end of the create-profile flow). The
-        /// menus in between are closed without being shown again.
-        /// </summary>
-        public void PopToMainMenu()
-        {
-            if (!_openMenus.Contains(Menu.MainMenu)) return;
-
-            while (_openMenus.Count > 1 && _openMenus.TryPeek(out var top) && top != Menu.MainMenu)
-            {
-                _openMenus.Pop();
-                if (_menus.TryGetValue(top, out var menu))
-                {
-                    menu.gameObject.SetActive(false);
-                }
-            }
-
-            if (_menus.TryGetValue(Menu.MainMenu, out var main))
-            {
-                main.gameObject.SetActive(true);
-            }
-        }
-
-        /// <summary>
-        /// Replaces the top menu with <paramref name="menu"/> without showing the one below in between (QoL: the
-        /// Players screen's Profiles | Controls tabs, which are two menus). Back from the new menu returns to
-        /// whatever was below the replaced one.
-        /// </summary>
-        public MenuObject SwapTopMenu(Menu menu)
-        {
-            if (_openMenus.Count > 1 && _openMenus.TryPop(out var top) && _menus.TryGetValue(top, out var topMenu))
-            {
-                topMenu.gameObject.SetActive(false);
-            }
-
-            return PushMenu(menu);
         }
 
         // Disables the current menu without popping it from the stack

@@ -4,9 +4,9 @@ using UnityEngine;
 using UnityEngine.UI;
 using YARG.Menu.QolKit;
 
-namespace YARG.Menu.Profiles
+namespace YARG.Menu.PracticeImprovement
 {
-    /// <summary>One line of a <see cref="LineChart"/>: y values 0–1 at x = 0, 1, 2… (one point per play/attempt).</summary>
+    /// <summary>One line of a <see cref="LineChart"/>: y values 0–1 at x = 0, 1, 2… (one point per attempt).</summary>
     public sealed class LineSeries
     {
         public readonly List<float> Values = new();
@@ -17,7 +17,7 @@ namespace YARG.Menu.Profiles
     }
 
     /// <summary>
-    /// Draws grid lines and line series in its rect (QoL profiles' performance and improvement graphs).
+    /// Draws grid lines and line series in its rect (QoL Practice Improvement's graph).
     /// A plain <see cref="MaskableGraphic"/>: no textures, no packages. Labels are added by <see cref="LineChart"/>.
     /// </summary>
     public sealed class LineChartGraphic : MaskableGraphic

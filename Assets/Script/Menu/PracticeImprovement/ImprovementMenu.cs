@@ -4,23 +4,22 @@ using System.Linq;
 using TMPro;
 using UnityEngine;
 using YARG.Localization;
-using YARG.Menu.Data;
 using YARG.Menu.Persistent;
 using YARG.Menu.QolKit;
-using YARG.Profiles;
+using YARG.Practice;
 
-namespace YARG.Menu.Profiles
+namespace YARG.Menu.PracticeImprovement
 {
     /// <summary>
-    /// QoL Practice Improvement (main menu → Practice Improvement, or a profile's page): choose a profile, then
-    /// a practiced song, then see each practiced section's hit % over its attempts ("Solo 2: 41% → 78% over 12
-    /// tries"), the weakest sections, and a speed filter. Reads the practice attempts in profiles.db.
+    /// QoL Practice Improvement (main menu → Practice → Improvement, or More Options in the Practice library):
+    /// choose a practiced song, then see each practiced section's hit % over its attempts ("Solo 2: 41% → 78%
+    /// over 12 tries"), the weakest sections, and a speed filter. Reads the practice log
+    /// (<see cref="PracticeLog"/>): the attempts of everybody who practiced on this machine, together.
     /// </summary>
-    public sealed class ImprovementMenu : ProfileMenuBase
+    public sealed class ImprovementMenu : QolListScreen
     {
         private enum Page
         {
-            Profiles,
             Songs,
             Sections,
         }
@@ -30,14 +29,14 @@ namespace YARG.Menu.Profiles
         private const int ROLLING_WINDOW = 5;
         private const int WEAKEST_COUNT = 3;
 
+        private const string KEY = "Menu.PracticeImprovement.";
+
         private static Color AttemptColor => QolColors.WithAlpha(QolColors.Accent, 0.75f);
         private static Color AverageColor => QolColors.Highlight;
 
         private static ImprovementMenu _instance;
 
         private Page _page;
-        private bool _profileGiven;
-        private Guid _profileId;
         private string _songKey;
         private float? _speedFilter;
 
@@ -59,21 +58,22 @@ namespace YARG.Menu.Profiles
             public float Now  => Percents.Skip(Math.Max(0, Percents.Count - ENDS_WINDOW)).Average();
         }
 
-        /// <param name="profileId">Skip choosing the profile (from a profile's page).</param>
-        public static void Open(Guid? profileId)
+        private static string Key(string key) => Localize.Key(KEY + key);
+
+        private static string KeyFormat(string key, params object[] args) => string.Format(Key(key), args);
+
+        public static void Open()
         {
             if (DialogManager.Instance.IsDialogShowing) return;
-            if (!ProfileStore.IsReady)
+            if (!PracticeLog.IsReady)
             {
-                ToastManager.ToastError(Localize.Key("Menu.Profiles.NotReady"));
+                ToastManager.ToastError(Key("NotReady"));
                 return;
             }
 
             if (_instance == null) _instance = Create<ImprovementMenu>(MenuManager.Menu.Improvement, "ImprovementMenu");
 
-            _instance._profileGiven = profileId.HasValue;
-            _instance._profileId = profileId ?? Guid.Empty;
-            _instance._page = profileId.HasValue ? Page.Songs : Page.Profiles;
+            _instance._page = Page.Songs;
             MenuManager.Instance.PushMenu(MenuManager.Menu.Improvement);
         }
 
@@ -108,17 +108,13 @@ namespace YARG.Menu.Profiles
 
         protected override void Back()
         {
-            switch (_page)
+            if (_page == Page.Sections)
             {
-                case Page.Sections:
-                    SetPage(Page.Songs, 0);
-                    break;
-                case Page.Songs when !_profileGiven:
-                    SetPage(Page.Profiles, 0);
-                    break;
-                default:
-                    MenuManager.Instance.PopMenu();
-                    break;
+                SetPage(Page.Songs, 0);
+            }
+            else
+            {
+                MenuManager.Instance.PopMenu();
             }
         }
 
@@ -136,7 +132,6 @@ namespace YARG.Menu.Profiles
 
             switch (_page)
             {
-                case Page.Profiles: RenderProfiles(); break;
                 case Page.Songs:    RenderSongs(); break;
                 case Page.Sections: RenderSections(); break;
             }
@@ -150,29 +145,6 @@ namespace YARG.Menu.Profiles
             if (_page == Page.Sections) UpdateChart();
         }
 
-        #region Profiles
-
-        private void RenderProfiles()
-        {
-            SetTitle(Key("Improvement.Title"), Key("Improvement.ChooseProfile"));
-            Hint.text = Key("Improvement.Hint");
-            _sideTitle.text = Key("Improvement.AboutTitle");
-            _sideText.text = Key("Improvement.About");
-
-            if (ProfileStore.Profiles.Count == 0) AddLabel(Key("Improvement.NoProfiles"));
-            foreach (var profile in ProfileStore.Profiles)
-            {
-                var id = profile.Id;
-                AddRow(profile.Name, () =>
-                {
-                    _profileId = id;
-                    SetPage(Page.Songs, 0);
-                }, detail: KeyFormat("Improvement.TriesDetail", ProfileStore.GetPracticeAttempts(id).Count));
-            }
-        }
-
-        #endregion
-
         #region Songs
 
         private static string SongKeyOf(PracticeAttemptRecord attempt) =>
@@ -180,39 +152,33 @@ namespace YARG.Menu.Profiles
                 ? Convert.ToBase64String(attempt.SongChecksum ?? Array.Empty<byte>())
                 : attempt.SongKey;
 
+        private static string SongDisplay(PracticeAttemptRecord attempt) =>
+            KeyFormat("SongDisplay", attempt.SongName, attempt.SongArtist);
+
         private void RenderSongs()
         {
-            var profile = ProfileStore.Get(_profileId);
-            if (profile == null)
-            {
-                _page = Page.Profiles;
-                RenderProfiles();
-                return;
-            }
+            SetTitle(Key("Title"), Key("ChooseSong"));
+            Hint.text = Key("Hint");
+            _sideTitle.text = Key("AboutTitle");
+            _sideText.text = Key("About");
 
-            SetTitle(Key("Improvement.Title"), KeyFormat("Improvement.ChooseSong", profile.Name));
-            Hint.text = Key("Improvement.Hint");
-            _sideTitle.text = Key("Improvement.AboutTitle");
-            _sideText.text = Key("Improvement.About");
-
-            var songs = ProfileStore.GetPracticeAttempts(_profileId)
+            var songs = PracticeLog.GetAttempts()
                 .GroupBy(SongKeyOf)
                 .Select(g => (Key: g.Key, Last: g.Max(a => a.Date), First: g.First(), Count: g.Count()))
                 .OrderByDescending(s => s.Last)
                 .ToList();
 
-            if (songs.Count == 0) AddLabel(Key("Improvement.NoAttempts"));
+            if (songs.Count == 0) AddLabel(Key("NoAttempts"));
             foreach (var song in songs)
             {
                 var key = song.Key;
-                AddRow(string.Format(Localize.Key("Menu.Profiles.SongDisplay"), song.First.SongName,
-                        song.First.SongArtist), () =>
+                AddRow(SongDisplay(song.First), () =>
                     {
                         _songKey = key;
                         _speedFilter = null;
                         SetPage(Page.Sections, 1);
                     },
-                    detail: KeyFormat("Improvement.SongDetail", song.Count, song.Last.ToString("MMM d")));
+                    detail: KeyFormat("SongDetail", song.Count, song.Last.ToString("MMM d")));
             }
         }
 
@@ -234,7 +200,7 @@ namespace YARG.Menu.Profiles
                     map[label] = stats;
                 }
 
-                stats.Percents.Add(AttributionRules.Percent(attempt.NotesHit, attempt.NotesMissed));
+                stats.Percents.Add(PracticeRules.Percent(attempt.NotesHit, attempt.NotesMissed));
             }
 
             return map.Values.OrderBy(s => s.StartTime).ToList();
@@ -242,7 +208,7 @@ namespace YARG.Menu.Profiles
 
         private void RenderSections()
         {
-            var all = ProfileStore.GetPracticeAttempts(_profileId).Where(a => SongKeyOf(a) == _songKey).ToList();
+            var all = PracticeLog.GetAttempts().Where(a => SongKeyOf(a) == _songKey).ToList();
             if (all.Count == 0)
             {
                 _page = Page.Songs;
@@ -255,20 +221,16 @@ namespace YARG.Menu.Profiles
 
             _attempts = all.Where(a => !_speedFilter.HasValue || Math.Abs(a.Speed - _speedFilter.Value) < 0.005f)
                 .ToList();
-            _sections = GroupSections(_attempts, Key("Improvement.WholeRange"));
+            _sections = GroupSections(_attempts, Key("WholeRange"));
 
-            var first = all[0];
-            SetTitle(string.Format(Localize.Key("Menu.Profiles.SongDisplay"), first.SongName, first.SongArtist),
-                KeyFormat("Improvement.SectionsSubtitle", ProfileStore.Get(_profileId)?.Name ?? "",
-                    _attempts.Count));
-            Hint.text = Key("Improvement.SectionsHint");
+            SetTitle(SongDisplay(all[0]), KeyFormat("SectionsSubtitle", _attempts.Count));
+            Hint.text = Key("SectionsHint");
 
-            AddRow(Cycler(Key("Improvement.Speed"),
-                    _speedFilter.HasValue ? SpeedText(_speedFilter.Value) : Key("All")),
+            AddRow(KeyFormat("Cycler", Key("Speed"), _speedFilter.HasValue ? SpeedText(_speedFilter.Value) : Key("All")),
                 () => CycleSpeed(speeds, 1), d => CycleSpeed(speeds, d));
 
-            AddHeading(Key("Improvement.Sections"));
-            if (_sections.Count == 0) AddLabel(Key("Improvement.NoAttemptsAtSpeed"));
+            AddHeading(Key("Sections"));
+            if (_sections.Count == 0) AddLabel(Key("NoAttemptsAtSpeed"));
             foreach (var section in _sections)
             {
                 var row = AddRow(SectionLine(section), null);
@@ -277,8 +239,8 @@ namespace YARG.Menu.Profiles
         }
 
         public static string SectionLine(SectionStats section) =>
-            string.Format(Localize.Key("Menu.Profiles.Improvement.SectionLine"), section.Label,
-                ProfilesMenu.Percent(section.From), ProfilesMenu.Percent(section.Now), section.Percents.Count);
+            KeyFormat("SectionLine", section.Label, PracticeRules.PercentText(section.From),
+                PracticeRules.PercentText(section.Now), section.Percents.Count);
 
         private static string SpeedText(float speed) => Mathf.RoundToInt(speed * 100f) + "%";
 
@@ -296,19 +258,19 @@ namespace YARG.Menu.Profiles
             var section = SelectedRow?.Tag as SectionStats ?? _sections.FirstOrDefault();
 
             var weakest = _sections.OrderBy(s => s.Now).Take(WEAKEST_COUNT).ToList();
-            var lines = new List<string> { Key("Improvement.Weakest") };
-            lines.AddRange(weakest.Select((s, i) => string.Format(Localize.Key("Menu.Profiles.Improvement.WeakLine"),
-                i + 1, s.Label, ProfilesMenu.Percent(s.Now))));
-            if (weakest.Count == 0) lines.Add(Key("Improvement.NoAttemptsAtSpeed"));
+            var lines = new List<string> { Key("Weakest") };
+            lines.AddRange(weakest.Select((s, i) => KeyFormat("WeakLine", i + 1, s.Label,
+                PracticeRules.PercentText(s.Now))));
+            if (weakest.Count == 0) lines.Add(Key("NoAttemptsAtSpeed"));
             lines.Add(string.Empty);
-            lines.Add(KeyFormat("Improvement.Legend", QolColors.Hex(AttemptColor), QolColors.Hex(AverageColor)));
+            lines.Add(KeyFormat("Legend", QolColors.Hex(AttemptColor), QolColors.Hex(AverageColor)));
             _sideText.text = string.Join("\n", lines);
 
             if (section == null)
             {
-                _sideTitle.text = Key("Improvement.Title");
+                _sideTitle.text = Key("Title");
                 _chart.SetData(Array.Empty<LineSeries>(), 0, string.Empty, string.Empty,
-                    Key("Improvement.NoAttemptsAtSpeed"));
+                    Key("NoAttemptsAtSpeed"));
                 return;
             }
 
@@ -316,10 +278,10 @@ namespace YARG.Menu.Profiles
             var tries = new LineSeries { Color = AttemptColor, Width = 2.5f };
             tries.Values.AddRange(section.Percents);
             var average = new LineSeries { Color = AverageColor, Width = 4f, ShowPoints = false };
-            average.Values.AddRange(ProfilesMenu.RollingAverage(section.Percents, ROLLING_WINDOW));
+            average.Values.AddRange(PracticeRules.RollingAverage(section.Percents, ROLLING_WINDOW));
             _chart.SetData(new[] { tries, average }, section.Percents.Count,
-                Key("Improvement.FirstTry"), KeyFormat("Improvement.TryN", section.Percents.Count),
-                Key("Improvement.NoAttemptsAtSpeed"));
+                Key("FirstTry"), KeyFormat("TryN", section.Percents.Count),
+                Key("NoAttemptsAtSpeed"));
         }
 
         #endregion

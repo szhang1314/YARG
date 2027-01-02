@@ -14,7 +14,7 @@ using YARG.Menu.Navigation;
 using YARG.Player;
 using YARG.Playlists;
 using YARG.Replays;
-using YARG.Profiles;
+using YARG.Practice;
 using YARG.Scores;
 using YARG.Settings;
 using YARG.Settings.Customization;
@@ -76,7 +76,7 @@ namespace YARG
 
             ReplayContainer.Init();
             ScoreContainer.Init();
-            ProfileStore.Init();
+            PracticeLog.Init();
             PlaylistContainer.Initialize();
             CustomContentManager.Initialize();
             LocalizationManager.Initialize(CommandLineArgs.Language);
@@ -151,7 +151,7 @@ namespace YARG
 
             ReplayContainer.Destroy();
             ScoreContainer.Destroy();
-            ProfileStore.Destroy();
+            PracticeLog.Destroy();
             InputManager.Destroy();
             PlayerContainer.Destroy();
             GlobalAudioHandler.Close();
